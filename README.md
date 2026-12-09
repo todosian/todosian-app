@@ -1,10 +1,10 @@
 <h1 align="center">Todosian</h1>
 
 <p align="center">
-  <a href="https://github.com/isotjs/todosian-app/actions"><img src="https://img.shields.io/github/actions/workflow/status/isotjs/todosian-app/ci.yml?label=CI&color=7C3AED" alt="CI"></a>
-  <a href="https://github.com/isotjs/todosian-app/releases/latest"><img src="https://img.shields.io/github/v/release/isotjs/todosian-app?label=release&color=6A40F9" alt="Release"></a>
+  <a href="https://github.com/todosian/todosian-app/actions"><img src="https://img.shields.io/github/actions/workflow/status/todosian/todosian-app/ci.yml?label=CI&color=7C3AED" alt="CI"></a>
+  <a href="https://github.com/todosian/todosian-app/releases/latest"><img src="https://img.shields.io/github/v/release/todosian/todosian-app?label=release&color=6A40F9" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-5030C0" alt="License"></a>
-  <a href="https://github.com/isotjs/todosian-app/releases"><img src="https://img.shields.io/github/downloads/isotjs/todosian-app/total?color=8B5CF6" alt="Downloads"></a>
+  <a href="https://github.com/todosian/todosian-app/releases"><img src="https://img.shields.io/github/downloads/todosian/todosian-app/total?color=8B5CF6" alt="Downloads"></a>
 </p>
 
 Todosian is an Android app for managing todo lists stored as Markdown files inside your Obsidian vault.
@@ -83,7 +83,7 @@ Non-todo lines are preserved. The app only edits the specific todo lines you cha
       </a>
     </td>
     <td align="center">
-      <a href="https://github.com/isotjs/todosian-app/releases/latest">
+      <a href="https://github.com/todosian/todosian-app/releases/latest">
         <img src="https://github.com/machiav3lli/oandbackupx/blob/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png?raw=true" alt="Download from GitHub" height="75">
       </a>
     </td>
