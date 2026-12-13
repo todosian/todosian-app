@@ -9,4 +9,5 @@ data class Category(
     val doneCount: Int,
     val dueTodayCount: Int,
     val overdueCount: Int,
+    val isArchived: Boolean = false,
 )

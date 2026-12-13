@@ -70,7 +70,7 @@ interface FileRepository {
     suspend fun getFolderDisplayName(folderUri: Uri): Result<String>
 
     suspend fun writeLines(uri: Uri, lines: List<String>): Result<Unit>
-    
+
     suspend fun updateLines(uri: Uri, transform: (List<String>) -> List<String>?): Result<Unit>
 
     suspend fun createCategory(folderUri: Uri, name: String): Result<Uri>
@@ -78,6 +78,10 @@ interface FileRepository {
     suspend fun renameCategory(categoryUri: Uri, newName: String): Result<Unit>
 
     suspend fun deleteCategory(categoryUri: Uri): Result<Unit>
+
+    fun isCategoryArchived(uri: Uri): Boolean
+
+    fun requestWidgetRefresh()
 
     suspend fun moveTodoLine(sourceUri: Uri, targetUri: Uri, lineIndex: Int): Result<Unit>
 
@@ -100,7 +104,7 @@ class SafFileRepository(
 
     private val widgetUpdateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val fileMutex = Mutex()
-    
+
     @Volatile
     private var widgetUpdateJob: Job? = null
 
@@ -168,6 +172,7 @@ class SafFileRepository(
         return withContext(Dispatchers.IO) {
             val recursive = includeSubfolders()
             runCatching {
+                val archivedUris = preferencesManager.getArchivedCategoryUris()
                 scanMarkdownTree(appContext, folderUri, recursive).files
                     .asSequence()
                     .map { file ->
@@ -188,6 +193,7 @@ class SafFileRepository(
                             doneCount = doneCount,
                             dueTodayCount = dueTodayCount,
                             overdueCount = overdueCount,
+                            isArchived = file.ref.toString() in archivedUris,
                         )
                     }
                     .sortedBy { it.displayName.lowercase() }
@@ -302,6 +308,13 @@ class SafFileRepository(
         }
     }
 
+    override fun requestWidgetRefresh() {
+        scheduleWidgetUpdate()
+    }
+
+    override fun isCategoryArchived(uri: Uri): Boolean =
+        uri.toString() in preferencesManager.getArchivedCategoryUris()
+
     override suspend fun moveTodoLine(sourceUri: Uri, targetUri: Uri, lineIndex: Int): Result<Unit> {
         if (!isCategoryUri(sourceUri) || !isCategoryUri(targetUri)) return foreignUriError()
         return withContext(Dispatchers.IO) {
@@ -409,7 +422,8 @@ class SafFileRepository(
                 override fun onChange(selfChange: Boolean, changedUri: Uri?) {
                     trySend(Unit)
                     // Anything but a content change of a known note may add, remove or rename notes.
-                    val isKnownNote = observedUris.any { (uri, notifyDescendants) -> !notifyDescendants && uri == changedUri }
+                    val isKnownNote =
+                        observedUris.any { (uri, notifyDescendants) -> !notifyDescendants && uri == changedUri }
                     if (!isKnownNote) scheduleUpdate()
                 }
             }
@@ -484,7 +498,7 @@ class SafFileRepository(
             runCatching { (out as? java.io.FileOutputStream)?.channel?.truncate(0) }
             out.bufferedWriter().use { writer -> writer.write(joinLinesLike(original, lines)) }
         } ?: throw IllegalStateException("Unable to open output stream")
-        
+
         try {
             appContext.contentResolver.notifyChange(uri, null)
         } catch (e: Exception) {

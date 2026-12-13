@@ -30,11 +30,12 @@ data class HomeUiState(
     val launchCategoryUri: Uri? = null,
 ) {
     fun remainingFor(mode: com.isotjs.todosian.data.settings.DailyFocusMode): Int {
+        val activeCategories = categories.filterNot { it.isArchived }
         return when (mode) {
-            com.isotjs.todosian.data.settings.DailyFocusMode.TODAY -> categories.sumOf { it.dueTodayCount }
-            com.isotjs.todosian.data.settings.DailyFocusMode.OVERDUE -> categories.sumOf { it.overdueCount }
+            com.isotjs.todosian.data.settings.DailyFocusMode.TODAY -> activeCategories.sumOf { it.dueTodayCount }
+            com.isotjs.todosian.data.settings.DailyFocusMode.OVERDUE -> activeCategories.sumOf { it.overdueCount }
             com.isotjs.todosian.data.settings.DailyFocusMode.TODAY_AND_OVERDUE ->
-                categories.sumOf { it.dueTodayCount + it.overdueCount }
+                activeCategories.sumOf { it.dueTodayCount + it.overdueCount }
         }
     }
 }
@@ -159,8 +160,23 @@ class HomeViewModel(
                 _events.emit(Event.ShowMessage(R.string.error_write_failed))
                 return@launch
             }
+            preferencesManager.setCategoryArchived(categoryUri, archived = false)
             refresh()
         }
+    }
+
+    fun setCategoryArchived(categoryUri: Uri, archived: Boolean) {
+        preferencesManager.setCategoryArchived(categoryUri, archived)
+        _uiState.value = _uiState.value.copy(
+            categories = _uiState.value.categories.map { category ->
+                if (category.uri == categoryUri) {
+                    category.copy(isArchived = archived)
+                } else {
+                    category
+                }
+            },
+        )
+        fileRepository.requestWidgetRefresh()
     }
 
     fun addQuickTodo(categoryUri: Uri, categoryName: String, text: String) {

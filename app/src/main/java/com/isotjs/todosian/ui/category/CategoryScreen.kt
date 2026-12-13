@@ -51,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -89,6 +90,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import java.time.LocalDate
+
+private const val ARCHIVED_CATEGORY_ALPHA = 0.6f
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -556,6 +559,7 @@ fun CategoryScreen(
                     }
                 }
                 val todoSpacing = if (settings.compactTodoEntries) 4.dp else 8.dp
+                val archivedAlpha = if (uiState.isArchived) ARCHIVED_CATEGORY_ALPHA else 1f
 
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     if (settings.todoGrouping == TodoGrouping.FILE_ORDER) {
@@ -612,7 +616,7 @@ fun CategoryScreen(
                                         stiffness = Spring.StiffnessMediumLow,
                                     ),
                                     fadeOutSpec = tween(durationMillis = 160),
-                                ),
+                                ).alpha(archivedAlpha),
                             )
                             Spacer(modifier = Modifier.height(todoSpacing))
                         }
@@ -675,7 +679,7 @@ fun CategoryScreen(
                                         stiffness = Spring.StiffnessMediumLow,
                                     ),
                                     fadeOutSpec = tween(durationMillis = 160),
-                                ),
+                                ).alpha(archivedAlpha),
                             )
                             Spacer(modifier = Modifier.height(todoSpacing))
                         }
@@ -736,7 +740,7 @@ fun CategoryScreen(
                                         stiffness = Spring.StiffnessMediumLow,
                                     ),
                                     fadeOutSpec = tween(durationMillis = 160),
-                                ),
+                                ).alpha(archivedAlpha),
                             )
                             Spacer(modifier = Modifier.height(todoSpacing))
                         }

@@ -251,7 +251,9 @@ object WidgetRefresher {
 
             // Read each needed file exactly once per refresh, no matter how many widgets share it.
             val neededUris = buildList {
-                if (selections.any { it.isAllLists }) categories.forEach { add(it.uri) }
+                if (selections.any { it.isAllLists }) {
+                    categories.filterNot { it.isArchived }.forEach { add(it.uri) }
+                }
                 selections.forEach { selection ->
                     resolveSelectedCategory(categories, selection)?.let { add(it.uri) }
                 }
@@ -318,7 +320,9 @@ object WidgetRefresher {
             )
         }
 
-        val scopedCategories = if (resolved != null) listOf(resolved) else categories
+        // A widget explicitly bound to a note keeps showing it even when the note is archived;
+        // filtering it here would trip the "missing list" state below.
+        val scopedCategories = if (resolved != null) listOf(resolved) else categories.filterNot { it.isArchived }
         val taskItems = scopedCategories.flatMap { category ->
             val lines = linesByUri[category.uri].orEmpty()
             MarkdownParser.parse(lines, markers).map { todo ->

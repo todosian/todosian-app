@@ -36,6 +36,8 @@
     <string name="home_quick_add_success">Task added to %1$s.</string>
     <string name="home_quick_add_send">Add task</string>
     <string name="home_category_action_rename">Rename</string>
+    <string name="home_category_action_archive">Archive</string>
+    <string name="home_category_action_unarchive">Unarchive</string>
     <string name="home_category_action_delete">Delete</string>
     <string name="home_rename_category_title">Rename category</string>
     <string name="home_rename_category_hint">New name</string>

@@ -35,6 +35,7 @@ data class CategoryUiState(
     val lines: List<String> = emptyList(),
     val moveTargets: List<MoveTarget>? = null,
     val isLoadingMoveTargets: Boolean = false,
+    val isArchived: Boolean = false,
 )
 
 data class MoveTarget(
@@ -92,6 +93,7 @@ class CategoryViewModel(
                     _uiState.value = _uiState.value.copy(isLoading = true)
                 }
 
+                val isArchived = fileRepository.isCategoryArchived(categoryUri)
                 val nameResult = fileRepository.getDisplayName(categoryUri)
                 val title = nameResult.getOrNull()?.removeSuffix(".md").orEmpty()
 
@@ -103,7 +105,9 @@ class CategoryViewModel(
                 }
 
                 val lines = linesResult.getOrThrow()
-                if (!showLoading && lines == _uiState.value.lines) return@launch
+                if (!showLoading && lines == _uiState.value.lines && isArchived == _uiState.value.isArchived) {
+                    return@launch
+                }
 
                 val todos = MarkdownParser.parse(lines, markers)
                 val (completed, active) = todos.partition { it.isDone }
@@ -116,6 +120,7 @@ class CategoryViewModel(
                     completedTodos = completed.sortedBy { it.lineIndex },
                     lines = lines,
                     moveTargets = _uiState.value.moveTargets,
+                    isArchived = isArchived,
                 )
             } finally {
                 if (pullRefresh) {
