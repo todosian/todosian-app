@@ -3,6 +3,7 @@ package com.isotjs.todosian.data.changelog
 import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BugReport
@@ -103,6 +104,7 @@ object ChangelogRepository {
 
     private fun parseIcon(name: String): ImageVector {
         return when (name) {
+            "Archive" -> Icons.Filled.Archive
             "FilterCenterFocus" -> Icons.Filled.FilterCenterFocus
             "GridView" -> Icons.Filled.GridView
             "AutoAwesome" -> Icons.Filled.AutoAwesome

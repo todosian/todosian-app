@@ -1,66 +1,17 @@
 [
   {
-    "versionCode": 11,
-    "versionName": "2.3",
+    "versionCode": 12,
+    "versionName": "2.4",
     "items": [
       {
-        "icon": "Edit",
-        "title": "Notes On Your Tasks",
-        "description": "Write notes under any task. They stay as plain indented lines in your Markdown, and you can hide them from the task list.",
-        "contributor": {
-          "name": "BenjaminHae",
-          "url": "https://github.com/BenjaminHae"
-        }
-      },
-      {
-        "icon": "Checklist",
-        "title": "Any Status You Use",
-        "description": "Todosian now understands custom statuses such as - [X], - [/] or - [-]. Long-press a task to switch between open, done, and your own statuses.",
-        "contributor": {
-          "name": "seekermarcel",
-          "url": "https://github.com/seekermarcel"
-        }
-      },
-      {
-        "icon": "SubdirectoryArrowRight",
-        "title": "Subfolders Included",
-        "description": "Optionally show notes from subfolders, listed by their relative path. Hidden folders such as .obsidian stay skipped.",
-        "contributor": {
-          "name": "seekermarcel",
-          "url": "https://github.com/seekermarcel"
-        }
-      },
-      {
-        "icon": "GridView",
-        "title": "A Layout That Fits",
-        "description": "Pick grid or list categories, compact todo rows, and the view Todosian opens on launch."
-      },
-      {
-        "icon": "PlaylistAdd",
-        "title": "Quick Add From Home",
-        "description": "Add a task right on the Home screen, without opening a note. Send it to a default category, or choose one each time.",
-        "contributor": {
-          "name": "zoltanvi",
-          "url": "https://github.com/zoltanvi"
-        }
-      },
-      {
-        "icon": "Widgets",
-        "title": "Quick Add, Your Way",
-        "description": "Point the add-task widget at a file so it opens ready to type instead of asking for a note every time.",
-        "contributor": {
-          "name": "seekermarcel",
-          "url": "https://github.com/seekermarcel"
-        }
+        "icon": "Archive",
+        "title": "Archive A Category",
+        "description": "Archive a category from its menu on the Home screen. It moves to the bottom of the list and appears faded, and you can unarchive it from the same menu at any time."
       },
       {
         "icon": "FilterCenterFocus",
-        "title": "Focus & Sync Fixes",
-        "description": "Daily Focus now counts tasks scheduled for today, and saving keeps your line endings and final newline intact.",
-        "contributor": {
-          "name": "seekermarcel",
-          "url": "https://github.com/seekermarcel"
-        }
+        "title": "Archived Stays Quiet",
+        "description": "Archived categories are skipped by Daily Focus, due reminders, and widgets that show all lists. A widget pointed at a single note keeps showing that note."
       }
     ]
   }

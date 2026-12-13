@@ -1,0 +1,5 @@
+Archived categories, out of the way.
+
+• Archive a category from its menu on the Home screen. It moves to the bottom of the list, appears faded, and stays out of Daily Focus, due reminders, and widgets that show all lists
+• Unarchive it again from the same menu
+• Renaming an archived category keeps it archived
