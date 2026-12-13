@@ -291,6 +291,10 @@ class SafFileRepository(
 
                 val renamed = DocumentsContract.renameDocument(appContext.contentResolver, categoryUri, fileName)
                 if (renamed == null) throw IllegalStateException("Unable to rename document")
+                if (renamed != categoryUri && isCategoryArchived(categoryUri)) {
+                    preferencesManager.setCategoryArchived(categoryUri, archived = false)
+                    preferencesManager.setCategoryArchived(renamed, archived = true)
+                }
                 scheduleWidgetUpdate()
             }
         }
