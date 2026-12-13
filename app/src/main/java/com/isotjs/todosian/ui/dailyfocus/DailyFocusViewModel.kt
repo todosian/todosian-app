@@ -94,7 +94,7 @@ class DailyFocusViewModel(
                 return@launch
             }
 
-            val categories = categoriesResult.getOrThrow()
+            val categories = categoriesResult.getOrThrow().filterNot { it.isArchived }
             val tasks = mutableListOf<DailyFocusTask>()
             val lineCache = mutableMapOf<String, List<String>>()
             val categoryNames = mutableMapOf<String, String>()

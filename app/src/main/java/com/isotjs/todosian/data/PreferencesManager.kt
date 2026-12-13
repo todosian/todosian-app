@@ -78,6 +78,17 @@ class PreferencesManager(
         prefs.edit { remove(KEY_DEFAULT_LAUNCH_CATEGORY_URI) }
     }
 
+    /** Category URIs the user archived on the home screen. */
+    fun getArchivedCategoryUris(): Set<String> =
+        prefs.getStringSet(KEY_ARCHIVED_CATEGORY_URIS, null)?.toSet().orEmpty()
+
+    fun setCategoryArchived(uri: Uri, archived: Boolean) {
+        val uris = getArchivedCategoryUris().toMutableSet()
+        val changed = if (archived) uris.add(uri.toString()) else uris.remove(uri.toString())
+        if (!changed) return
+        prefs.edit { putStringSet(KEY_ARCHIVED_CATEGORY_URIS, uris) }
+    }
+
     fun getLastSeenVersionCode(): Int {
         return prefs.getInt(KEY_LAST_SEEN_VERSION_CODE, 0)
     }
@@ -93,5 +104,6 @@ class PreferencesManager(
         private const val KEY_DEFAULT_ADD_TASK_FILE_URI = "default_add_task_file_uri"
         private const val KEY_DEFAULT_LAUNCH_CATEGORY_URI = "default_launch_category_uri"
         private const val KEY_QUICK_ADD_CATEGORY_URI = "quick_add_category_uri"
+        private const val KEY_ARCHIVED_CATEGORY_URIS = "archived_category_uris"
     }
 }

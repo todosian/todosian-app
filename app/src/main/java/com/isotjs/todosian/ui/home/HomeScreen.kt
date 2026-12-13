@@ -79,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalResources
@@ -120,6 +121,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.annotation.StringRes
+
+private const val ARCHIVED_CATEGORY_ALPHA = 0.6f
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -182,6 +185,7 @@ fun HomeScreen(
                 is HomeViewModel.Event.ShowMessage -> {
                     snackbarHostState.showSnackbar(resources.getString(event.messageResId))
                 }
+
                 is HomeViewModel.Event.QuickTodoAdded -> {
                     isQuickTodoSaving = false
                     quickAddText = ""
@@ -190,10 +194,12 @@ fun HomeScreen(
                         resources.getString(R.string.home_quick_add_success, event.categoryName),
                     )
                 }
+
                 HomeViewModel.Event.QuickTodoFailed -> {
                     isQuickTodoSaving = false
                     snackbarHostState.showSnackbar(resources.getString(R.string.error_write_failed))
                 }
+
                 HomeViewModel.Event.RequireOnboarding -> onRequireOnboarding()
             }
         }
@@ -484,6 +490,9 @@ fun HomeScreen(
             when (settings.categorySort) {
                 CategorySort.A_Z -> visibleCategories.sortedBy { it.displayName.lowercase() }
                 CategorySort.MOST_REMAINING -> visibleCategories.sortedByDescending { it.todoCount - it.doneCount }
+            }.let { sorted ->
+                val (active, archived) = sorted.partition { !it.isArchived }
+                active + archived
             }
         }
 
@@ -508,7 +517,7 @@ fun HomeScreen(
                 targetState = contentState,
                 transitionSpec = {
                     fadeIn(animationSpec = tween(220)) togetherWith
-                        fadeOut(animationSpec = tween(160))
+                            fadeOut(animationSpec = tween(160))
                 },
                 label = "home-content",
                 modifier = Modifier.fillMaxSize(),
@@ -599,6 +608,9 @@ fun HomeScreen(
                                             onDelete = {
                                                 deleteTarget = category
                                             },
+                                            onToggleArchive = {
+                                                viewModel.setCategoryArchived(category.uri, !category.isArchived)
+                                            },
                                             modifier = Modifier.animateItem(
                                                 fadeInSpec = tween(durationMillis = 180),
                                                 placementSpec = spring(
@@ -629,6 +641,9 @@ fun HomeScreen(
                                             },
                                             onDelete = {
                                                 deleteTarget = category
+                                            },
+                                            onToggleArchive = {
+                                                viewModel.setCategoryArchived(category.uri, !category.isArchived)
                                             },
                                             modifier = Modifier.animateItem(
                                                 fadeInSpec = tween(durationMillis = 180),
@@ -835,6 +850,7 @@ private fun CategoryCard(
     onClick: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onToggleArchive: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val progress = if (category.todoCount == 0) 0f else category.doneCount.toFloat() / category.todoCount.toFloat()
@@ -843,7 +859,9 @@ private fun CategoryCard(
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         shape = MaterialTheme.shapes.extraLarge,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (category.isArchived) ARCHIVED_CATEGORY_ALPHA else 1f),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -868,6 +886,23 @@ private fun CategoryCard(
                         onClick = {
                             menuExpanded = false
                             onRename()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(
+                                    if (category.isArchived) {
+                                        R.string.home_category_action_unarchive
+                                    } else {
+                                        R.string.home_category_action_archive
+                                    },
+                                ),
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleArchive()
                         },
                     )
                     DropdownMenuItem(
@@ -906,6 +941,7 @@ private fun CategoryListRow(
     onClick: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onToggleArchive: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val progress = if (category.todoCount == 0) 0f else category.doneCount.toFloat() / category.todoCount.toFloat()
@@ -914,7 +950,9 @@ private fun CategoryListRow(
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         shape = MaterialTheme.shapes.extraLarge,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (category.isArchived) ARCHIVED_CATEGORY_ALPHA else 1f),
     ) {
         Column {
             Row(
@@ -951,6 +989,23 @@ private fun CategoryListRow(
                             onClick = {
                                 menuExpanded = false
                                 onRename()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(
+                                        if (category.isArchived) {
+                                            R.string.home_category_action_unarchive
+                                        } else {
+                                            R.string.home_category_action_archive
+                                        },
+                                    ),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onToggleArchive()
                             },
                         )
                         DropdownMenuItem(

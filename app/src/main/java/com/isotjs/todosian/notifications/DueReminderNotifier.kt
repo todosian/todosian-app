@@ -52,11 +52,19 @@ object DueReminderNotifier {
 
         if (!canPostNotifications(appContext)) return false
 
-        val folderUri = PreferencesManager(appContext).getFolderUri()
+        val preferencesManager = PreferencesManager(appContext)
+        val folderUri = preferencesManager.getFolderUri()
             ?: return false
 
-        val dueSoon = runCatching { loadDueSoonTodos(appContext, folderUri, settings.toTaskMarkers(), settings.includeSubfolders) }
-            .getOrElse { return false }
+        val dueSoon = runCatching {
+            loadDueSoonTodos(
+                context = appContext,
+                folderUri = folderUri,
+                markers = settings.toTaskMarkers(),
+                includeSubfolders = settings.includeSubfolders,
+                archivedUris = preferencesManager.getArchivedCategoryUris(),
+            )
+        }.getOrElse { return false }
 
         if (dueSoon.isEmpty()) {
             cancel(appContext)
@@ -145,11 +153,13 @@ object DueReminderNotifier {
         folderUri: Uri,
         markers: TaskMarkers,
         includeSubfolders: Boolean,
+        archivedUris: Set<String>,
     ): List<DueTodo> {
         val today = LocalDate.now()
 
         return scanMarkdownTree(context, folderUri, includeSubfolders).files
             .asSequence()
+            .filterNot { it.ref.toString() in archivedUris }
             .flatMap { file ->
                 parseDueTodosFromFile(context, file, today, markers).asSequence()
             }

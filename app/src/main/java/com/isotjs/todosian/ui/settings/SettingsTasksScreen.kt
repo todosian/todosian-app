@@ -176,9 +176,9 @@ fun SettingsTasksScreen(
                 AnimatedVisibility(
                     visible = settings.enableTasksPluginSupport,
                     enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
-                        expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                            expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
                     exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                        shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()),
+                            shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()),
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -305,18 +305,18 @@ private fun TasksMasterSwitchCard(
             contentColor = contentColor,
         ),
         shape = MaterialTheme.shapes.extraLarge,
-        modifier = Modifier
-            .fillMaxWidth()
-            .toggleable(
-                value = enabled,
-                role = Role.Switch,
-                onValueChange = onEnabledChange,
-            ),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(MaterialTheme.shapes.extraLarge)
+                .toggleable(
+                    value = enabled,
+                    role = Role.Switch,
+                    onValueChange = onEnabledChange,
+                )
                 .padding(20.dp),
         ) {
             Box(
