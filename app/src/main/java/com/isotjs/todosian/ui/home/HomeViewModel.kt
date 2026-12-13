@@ -89,7 +89,10 @@ class HomeViewModel(
                     return@launch
                 }
 
-                val categories = result.getOrThrow()
+                val archivedUris = preferencesManager.getArchivedCategoryUris()
+                val categories = result.getOrThrow().map { category ->
+                    category.copy(isArchived = category.uri.toString() in archivedUris)
+                }
                 var launchCategoryUri: Uri? = null
                 if (isLaunchRefresh) {
                     val configuredUri = preferencesManager.getDefaultLaunchCategoryUri()
