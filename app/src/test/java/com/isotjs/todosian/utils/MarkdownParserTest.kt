@@ -71,6 +71,17 @@ class MarkdownParserTest {
     }
 
     @Test
+    fun parse_preserves_existing_tab_todo_ids_after_indent_level_change() {
+        val todo = MarkdownParser.parse(listOf("\t- [ ] Tabbed task")).single()
+
+        assertEquals(
+            listOf("2", "Tabbed task", "", "", "", "", "", "").joinToString("\u001F"),
+            todo.id,
+        )
+        assertEquals(1, todo.indentLevel)
+    }
+
+    @Test
     fun parse_keeps_ids_stable_when_external_edits_shift_lines() {
         val before = MarkdownParser.parse(listOf(
             "- [ ] Parent",
@@ -243,6 +254,27 @@ class MarkdownParserTest {
                 "- [ ] Parent",
                 "\t- [ ] Existing child",
                 "\t- [ ] New child",
+            ),
+            updated,
+        )
+    }
+
+    @Test
+    fun addSubTodo_infers_indent_from_direct_child_with_skipped_level() {
+        val lines = listOf(
+            "- [ ] Parent",
+            "    - [ ] Existing child",
+            "- [ ] Next parent",
+        )
+
+        val updated = MarkdownParser.addSubTodo(lines, 0, "New child")
+
+        assertEquals(
+            listOf(
+                "- [ ] Parent",
+                "    - [ ] Existing child",
+                "    - [ ] New child",
+                "- [ ] Next parent",
             ),
             updated,
         )
@@ -1171,6 +1203,22 @@ class MarkdownParserTest {
         )
 
         assertEquals(listOf("- [ ] Task", "\tnew note"), result)
+    }
+
+    @Test
+    fun editTodoNotes_infers_parent_owned_note_with_skipped_level() {
+        val lines = listOf(
+            "- [ ] Task",
+            "    old note",
+        )
+
+        val result = MarkdownParser.editTodoNotes(
+            lines = lines,
+            lineIndex = 0,
+            newNotes = listOf("new note"),
+        )
+
+        assertEquals(listOf("- [ ] Task", "    new note"), result)
     }
 
     @Test
