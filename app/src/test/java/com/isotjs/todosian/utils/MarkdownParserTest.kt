@@ -56,7 +56,18 @@ class MarkdownParserTest {
         assertEquals(3, todos.size)
         assertEquals(0, todos[0].indentLevel)
         assertEquals(1, todos[1].indentLevel)
-        assertEquals(2, todos[2].indentLevel)
+        assertEquals(1, todos[2].indentLevel)
+    }
+
+    @Test
+    fun parse_treats_tab_and_two_spaces_as_the_same_sibling_level() {
+        val todos = MarkdownParser.parse(listOf(
+            "- [ ] Parent",
+            "  - [ ] Space child",
+            "\t- [ ] Tab child",
+        ))
+
+        assertEquals(listOf(0, 1, 1), todos.map { it.indentLevel })
     }
 
     @Test
@@ -216,6 +227,25 @@ class MarkdownParserTest {
         ) ?: error("Expected subtask insert")
 
         assertEquals("\t\t- [ ] Another", updated[2])
+    }
+
+    @Test
+    fun addSubTodo_uses_existing_tab_indentation_for_top_level_sibling() {
+        val lines = listOf(
+            "- [ ] Parent",
+            "\t- [ ] Existing child",
+        )
+
+        val updated = MarkdownParser.addSubTodo(lines, 0, "New child")
+
+        assertEquals(
+            listOf(
+                "- [ ] Parent",
+                "\t- [ ] Existing child",
+                "\t- [ ] New child",
+            ),
+            updated,
+        )
     }
 
     @Test
@@ -1109,6 +1139,38 @@ class MarkdownParserTest {
             ),
             result,
         )
+    }
+
+    @Test
+    fun editTodoNotes_uses_tab_indentation_from_existing_subtask() {
+        val lines = listOf(
+            "- [ ] Task",
+            "\t- [ ] Subtask",
+        )
+
+        val result = MarkdownParser.editTodoNotes(
+            lines = lines,
+            lineIndex = 0,
+            newNotes = listOf("new note"),
+        )
+
+        assertEquals(listOf("- [ ] Task", "\tnew note", "\t- [ ] Subtask"), result)
+    }
+
+    @Test
+    fun editTodoNotes_uses_tab_indentation_from_existing_note() {
+        val lines = listOf(
+            "- [ ] Task",
+            "\told note",
+        )
+
+        val result = MarkdownParser.editTodoNotes(
+            lines = lines,
+            lineIndex = 0,
+            newNotes = listOf("new note"),
+        )
+
+        assertEquals(listOf("- [ ] Task", "\tnew note"), result)
     }
 
     @Test

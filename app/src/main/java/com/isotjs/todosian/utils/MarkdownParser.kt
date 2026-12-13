@@ -339,7 +339,7 @@ object MarkdownParser {
         val parentIndentPrefix = match.groupValues[1]
         val parentIndentLevel = indentLevel(parentIndentPrefix)
 
-        val indentUnit = inferIndentUnit(parentIndentPrefix)
+        val indentUnit = inferIndentUnit(lines, parentLineIndex, parentIndentPrefix)
         val newIndentPrefix = parentIndentPrefix + indentUnit
 
         val newLine = buildTodoLine(
@@ -448,7 +448,7 @@ object MarkdownParser {
         val match = todoRegex.matchEntire(line) ?: return lines
         val parentIndent = indentLevel(match.groupValues[1])
         val indentPrefix = match.groupValues[1]
-        val noteIndentPrefix = indentPrefix + inferIndentUnit(indentPrefix)
+        val noteIndentPrefix = indentPrefix + inferIndentUnit(lines, lineIndex, indentPrefix)
 
         val cleanedNotes = stripBaseIndent(newNotes.dropWhile { it.isBlank() })
 
@@ -744,7 +744,7 @@ object MarkdownParser {
         if (prefix.isEmpty()) return 0
         var width = 0
         for (char in prefix) {
-            width += if (char == '\t') 4 else 1
+            width += if (char == '\t') 2 else 1
         }
         return (width / 2).coerceAtLeast(0)
     }
@@ -866,8 +866,46 @@ object MarkdownParser {
             }
         }
 
-    private fun inferIndentUnit(prefix: String): String {
-        return if (prefix.contains('\t')) "\t" else "  "
+    private fun inferIndentUnit(
+        lines: List<String>,
+        parentLineIndex: Int,
+        parentIndentPrefix: String,
+    ): String {
+        val parentIndentLevel = indentLevel(parentIndentPrefix)
+        val endIndex = blockContentEndIndex(lines, parentLineIndex, parentIndentLevel)
+        val childIndentUnit = (parentLineIndex + 1 until endIndex)
+            .asSequence()
+            .filter { isTodoLine(lines[it]) }
+            .mapNotNull { childLineIndex ->
+                val childIndentPrefix = todoRegex.matchEntire(lines[childLineIndex])!!.groupValues[1]
+                if (indentLevel(childIndentPrefix) != parentIndentLevel + 1 ||
+                    !childIndentPrefix.startsWith(parentIndentPrefix)
+                ) {
+                    null
+                } else {
+                    childIndentPrefix.removePrefix(parentIndentPrefix)
+                }
+            }
+            .lastOrNull()
+        if (childIndentUnit != null) return childIndentUnit
+
+        val noteIndentUnit = (parentLineIndex + 1 until endIndex)
+            .asSequence()
+            .filter { !isTodoLine(lines[it]) && !lines[it].isBlank() }
+            .mapNotNull { noteLineIndex ->
+                val noteIndentPrefix = leadingWhitespace(lines[noteLineIndex])
+                if (lineIndent(lines[noteLineIndex]) != parentIndentLevel + 1 ||
+                    !noteIndentPrefix.startsWith(parentIndentPrefix)
+                ) {
+                    null
+                } else {
+                    noteIndentPrefix.removePrefix(parentIndentPrefix)
+                }
+            }
+            .firstOrNull()
+        if (noteIndentUnit != null) return noteIndentUnit
+
+        return if (parentIndentPrefix.contains('\t')) "\t" else "  "
     }
 
     private fun removeCompletionDate(remainder: String, markers: TaskMarkers): String {
