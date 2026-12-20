@@ -142,6 +142,7 @@ object MarkdownParser {
         today: LocalDate = LocalDate.now(),
         markers: TaskMarkers = TaskMarkers.Default,
         newStatus: Char? = null,
+        moveToBottomOnDoneChange: Boolean = false,
     ): List<String> {
         if (lineIndex !in lines.indices) return lines
 
@@ -168,13 +169,21 @@ object MarkdownParser {
             this[lineIndex] = newLine
         }
 
+        var result: List<String> = updatedLines
+        var movedIndex = lineIndex
         if (becomesDone && enableTasksPlugin) {
             insertRecurredOccurrenceIfAny(updatedLines, match, lineIndex, enableTasksPlugin, today, markers)?.let {
-                return it
+                result = it
+                movedIndex = lineIndex + 1
             }
         }
 
-        return updatedLines
+        return maybeMoveToggledBlock(
+            originalStatus = currentStatus,
+            lines = result,
+            targetIndex = movedIndex,
+            moveToBottom = moveToBottomOnDoneChange,
+        )
     }
 
     fun tryToggleLine(
@@ -184,11 +193,20 @@ object MarkdownParser {
         today: LocalDate = LocalDate.now(),
         markers: TaskMarkers = TaskMarkers.Default,
         newStatus: Char? = null,
+        moveToBottomOnDoneChange: Boolean = false,
     ): List<String>? {
         if (lineIndex !in lines.indices) return null
         val line = lines[lineIndex]
         if (!isTodoLine(line)) return null
-        return toggleLine(lines, lineIndex, enableTasksPlugin, today, markers, newStatus)
+        return toggleLine(
+            lines = lines,
+            lineIndex = lineIndex,
+            enableTasksPlugin = enableTasksPlugin,
+            today = today,
+            markers = markers,
+            newStatus = newStatus,
+            moveToBottomOnDoneChange = moveToBottomOnDoneChange,
+        )
     }
 
     /**
@@ -205,13 +223,15 @@ object MarkdownParser {
         enableTasksPlugin: Boolean,
         today: LocalDate = LocalDate.now(),
         markers: TaskMarkers = TaskMarkers.Default,
+        moveToBottomOnDoneChange: Boolean = false,
     ): List<String> {
         if (lineIndex !in lines.indices) return lines
 
         val line = lines[lineIndex]
         val match = todoRegex.matchEntire(line) ?: return lines
         val parentIndent = indentLevel(match.groupValues[1])
-        val isDone = match.groupValues[2] == "x"
+        val originalStatus = match.groupValues[2][0]
+        val isDone = originalStatus == 'x'
 
         val endIndex = blockContentEndIndex(lines, lineIndex, parentIndent)
 
@@ -226,13 +246,21 @@ object MarkdownParser {
             }
         }
 
+        var result: List<String> = updatedLines
+        var movedIndex = lineIndex
         if (!isDone) {
             insertRecurredOccurrenceIfAny(updatedLines, match, lineIndex, enableTasksPlugin, today, markers)?.let {
-                return it
+                result = it
+                movedIndex = lineIndex + 1
             }
         }
 
-        return updatedLines
+        return maybeMoveToggledBlock(
+            originalStatus = originalStatus,
+            lines = result,
+            targetIndex = movedIndex,
+            moveToBottom = moveToBottomOnDoneChange,
+        )
     }
 
     fun tryToggleTodoWithSubtasks(
@@ -241,11 +269,19 @@ object MarkdownParser {
         enableTasksPlugin: Boolean,
         today: LocalDate = LocalDate.now(),
         markers: TaskMarkers = TaskMarkers.Default,
+        moveToBottomOnDoneChange: Boolean = false,
     ): List<String>? {
         if (lineIndex !in lines.indices) return null
         val line = lines[lineIndex]
         if (!isTodoLine(line)) return null
-        return toggleLineWithSubtasks(lines, lineIndex, enableTasksPlugin, today, markers)
+        return toggleLineWithSubtasks(
+            lines = lines,
+            lineIndex = lineIndex,
+            enableTasksPlugin = enableTasksPlugin,
+            today = today,
+            markers = markers,
+            moveToBottomOnDoneChange = moveToBottomOnDoneChange,
+        )
     }
 
     /**
@@ -766,6 +802,37 @@ object MarkdownParser {
             width += if (char == '\t') 4 else 1
         }
         return (width / 2).coerceAtLeast(0)
+    }
+
+    private fun maybeMoveToggledBlock(
+        originalStatus: Char,
+        lines: List<String>,
+        targetIndex: Int,
+        moveToBottom: Boolean,
+    ): List<String> {
+        if (!moveToBottom) return lines
+        val finalStatus = todoRegex.matchEntire(lines.getOrNull(targetIndex).orEmpty())
+            ?.groupValues
+            ?.get(2)
+            ?.firstOrNull()
+            ?: return lines
+        if (isDoneStatus(originalStatus) == isDoneStatus(finalStatus)) return lines
+        return moveTopLevelTodoBlockToEnd(lines, targetIndex)
+    }
+
+    private fun moveTopLevelTodoBlockToEnd(lines: List<String>, lineIndex: Int): List<String> {
+        val match = todoRegex.matchEntire(lines[lineIndex]) ?: return lines
+        val parentIndent = indentLevel(match.groupValues[1])
+        if (parentIndent != 0) return lines
+
+        val endIndex = blockContentEndIndex(lines, lineIndex, parentIndent)
+        if (lines.subList(endIndex, lines.size).none { it.isNotBlank() }) return lines
+
+        val block = lines.subList(lineIndex, endIndex).toList()
+        return lines.toMutableList().apply {
+            subList(lineIndex, endIndex).clear()
+            addAll(block)
+        }
     }
 
     private fun leadingWhitespace(line: String): String {

@@ -134,7 +134,8 @@ class DailyFocusViewModel(
     /** Toggles [task] between open and done, or sets [newStatus] when given. */
     fun toggleTodo(task: DailyFocusTask, newStatus: Char? = null) {
         viewModelScope.launch {
-            val markers = currentMarkers()
+            val settings = appSettingsRepository.settings.first()
+            val markers = settings.toTaskMarkers()
             val previousLines = currentLinesFor(task)
             val newLines = if (newStatus == null) {
                 MarkdownParser.tryToggleTodoWithSubtasks(
@@ -142,6 +143,7 @@ class DailyFocusViewModel(
                     lineIndex = task.todo.lineIndex,
                     enableTasksPlugin = enableTasksPluginSupport,
                     markers = markers,
+                    moveToBottomOnDoneChange = settings.moveToggledTodosToBottom,
                 )
             } else {
                 MarkdownParser.tryToggleLine(
@@ -150,6 +152,7 @@ class DailyFocusViewModel(
                     enableTasksPlugin = enableTasksPluginSupport,
                     markers = markers,
                     newStatus = newStatus,
+                    moveToBottomOnDoneChange = settings.moveToggledTodosToBottom,
                 )
             }
             if (newLines == null) {

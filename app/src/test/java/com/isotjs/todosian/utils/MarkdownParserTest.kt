@@ -1816,4 +1816,198 @@ class MarkdownParserTest {
 
         assertEquals(lines, result)
     }
+
+    @Test
+    fun toggleLineWithSubtasks_moveToBottom_moves_notes_and_subtasks_when_done() {
+        val lines = listOf(
+            "# Tasks",
+            "- [ ] First",
+            "- [ ] Move me",
+            "  Parent note",
+            "  - [ ] Child",
+            "    Child note",
+            "- [ ] Last",
+            "Footer",
+        )
+
+        val result = MarkdownParser.toggleLineWithSubtasks(
+            lines = lines,
+            lineIndex = 2,
+            enableTasksPlugin = false,
+            moveToBottomOnDoneChange = true,
+        )
+
+        assertEquals(
+            listOf(
+                "# Tasks",
+                "- [ ] First",
+                "- [ ] Last",
+                "Footer",
+                "- [x] Move me",
+                "  Parent note",
+                "  - [x] Child",
+                "    Child note",
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun toggleLineWithSubtasks_moveToBottom_disabled_keeps_file_order() {
+        val lines = listOf(
+            "- [ ] First",
+            "- [ ] Move me",
+            "  - [ ] Child",
+        )
+
+        val result = MarkdownParser.toggleLineWithSubtasks(
+            lines = lines,
+            lineIndex = 1,
+            enableTasksPlugin = false,
+            moveToBottomOnDoneChange = false,
+        )
+
+        assertEquals(
+            listOf(
+                "- [ ] First",
+                "- [x] Move me",
+                "  - [x] Child",
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun toggleLineWithSubtasks_moveToBottom_moves_reopened_task() {
+        val lines = listOf(
+            "- [x] Done ✅ 2024-03-15",
+            "- [ ] Open",
+        )
+
+        val result = MarkdownParser.toggleLineWithSubtasks(
+            lines = lines,
+            lineIndex = 0,
+            enableTasksPlugin = true,
+            today = LocalDate.of(2024, 3, 16),
+            moveToBottomOnDoneChange = true,
+        )
+
+        assertEquals(listOf("- [ ] Open", "- [ ] Done"), result)
+    }
+
+    @Test
+    fun toggleLineWithSubtasks_moveToBottom_leaves_indented_subtask_in_place() {
+        val lines = listOf(
+            "- [ ] Parent",
+            "  - [ ] Child",
+            "- [ ] Sibling",
+        )
+
+        val result = MarkdownParser.toggleLineWithSubtasks(
+            lines = lines,
+            lineIndex = 1,
+            enableTasksPlugin = false,
+            moveToBottomOnDoneChange = true,
+        )
+
+        assertEquals(
+            listOf(
+                "- [ ] Parent",
+                "  - [x] Child",
+                "- [ ] Sibling",
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun toggleLineWithSubtasks_moveToBottom_keeps_recurring_occurrence_at_original_position() {
+        val today = LocalDate.of(2024, 3, 15)
+        val lines = listOf(
+            "- [ ] Water plants 📅 2024-03-14 🔁 every day",
+            "- [ ] Other",
+        )
+
+        val result = MarkdownParser.toggleLineWithSubtasks(
+            lines = lines,
+            lineIndex = 0,
+            enableTasksPlugin = true,
+            today = today,
+            moveToBottomOnDoneChange = true,
+        )
+
+        assertEquals(
+            listOf(
+                "- [ ] Water plants 📅 2024-03-15 🔁 every day",
+                "- [ ] Other",
+                "- [x] Water plants 📅 2024-03-14 🔁 every day ✅ 2024-03-15",
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun tryToggleLine_moveToBottom_moves_task_when_status_enters_done() {
+        val lines = listOf(
+            "- [ ] Move me",
+            "- [x] Stay",
+        )
+
+        val result = MarkdownParser.tryToggleLine(
+            lines = lines,
+            lineIndex = 0,
+            enableTasksPlugin = false,
+            newStatus = 'x',
+            moveToBottomOnDoneChange = true,
+        )
+
+        assertEquals(listOf("- [x] Stay", "- [x] Move me"), result)
+    }
+
+    @Test
+    fun tryToggleLine_moveToBottom_keeps_task_when_status_stays_open() {
+        val lines = listOf(
+            "- [ ] First",
+            "- [ ] Second",
+        )
+
+        val result = MarkdownParser.tryToggleLine(
+            lines = lines,
+            lineIndex = 0,
+            enableTasksPlugin = false,
+            newStatus = 'w',
+            moveToBottomOnDoneChange = true,
+        )
+
+        assertEquals(listOf("- [w] First", "- [ ] Second"), result)
+    }
+
+    @Test
+    fun toggleLineWithSubtasks_moveToBottom_preserves_blank_lines_around_notes() {
+        val lines = listOf(
+            "- [ ] Move me",
+            "  Note one",
+            "",
+            "  Note two",
+            "- [ ] Next",
+        )
+
+        val result = MarkdownParser.toggleLineWithSubtasks(
+            lines = lines,
+            lineIndex = 0,
+            enableTasksPlugin = false,
+            moveToBottomOnDoneChange = true,
+        )
+
+        assertEquals(
+            listOf(
+                "- [ ] Next",
+                "- [x] Move me",
+                "  Note one",
+                "",
+                "  Note two",
+            ),
+            result,
+        )
+    }
 }

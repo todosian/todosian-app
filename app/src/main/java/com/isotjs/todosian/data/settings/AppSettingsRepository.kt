@@ -21,6 +21,7 @@ interface AppSettingsRepository {
     fun setTodoGrouping(grouping: TodoGrouping)
     fun setTodoSort(sort: TodoSort)
     fun setNewTodoFilePosition(position: NewTodoFilePosition)
+    fun setMoveToggledTodosToBottom(enabled: Boolean)
     fun setEnableQuickAdd(enabled: Boolean)
 
     fun setEnableTasksPluginSupport(enabled: Boolean)
@@ -109,6 +110,10 @@ class SharedPrefsAppSettingsRepository(
 
     override fun setNewTodoFilePosition(position: NewTodoFilePosition) {
         prefs.edit { putString(KEY_NEW_TODO_FILE_POSITION, position.name) }
+    }
+
+    override fun setMoveToggledTodosToBottom(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_MOVE_TOGGLED_TODOS_TO_BOTTOM, enabled) }
     }
 
     override fun setEnableQuickAdd(enabled: Boolean) {
@@ -211,6 +216,7 @@ class SharedPrefsAppSettingsRepository(
             todoGrouping = todoGrouping,
             todoSort = todoSort,
             newTodoFilePosition = newTodoFilePosition,
+            moveToggledTodosToBottom = prefs.getBoolean(KEY_MOVE_TOGGLED_TODOS_TO_BOTTOM, false),
             enableQuickAdd = prefs.getBoolean(KEY_ENABLE_QUICK_ADD, false),
             enableTasksPluginSupport = prefs.getBoolean(KEY_TASKS_PLUGIN, false),
             tasksPluginUseEmojisInUi = prefs.getBoolean(KEY_TASKS_PLUGIN_UI_EMOJIS, false),
@@ -242,6 +248,7 @@ class SharedPrefsAppSettingsRepository(
         private const val KEY_TODO_GROUPING = "todo_grouping"
         private const val KEY_TODO_SORT = "todo_sort"
         private const val KEY_NEW_TODO_FILE_POSITION = "new_todo_file_position"
+        private const val KEY_MOVE_TOGGLED_TODOS_TO_BOTTOM = "move_toggled_todos_to_bottom"
         private const val KEY_ENABLE_QUICK_ADD = "enable_quick_add"
 
         private const val KEY_TASKS_PLUGIN = "tasks_plugin_support"

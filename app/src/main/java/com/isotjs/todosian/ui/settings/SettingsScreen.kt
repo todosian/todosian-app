@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.ViewDay
 import androidx.compose.material.icons.filled.WbSunny
@@ -625,6 +626,16 @@ private fun TaskListSection(
             title = stringResource(R.string.settings_todo_grouping),
             subtitle = todoGroupingLabel(settings.todoGrouping),
             onClick = onOpenTodoGrouping,
+        )
+
+        SettingsDivider()
+
+        SettingsSwitchRow(
+            icon = Icons.Filled.VerticalAlignBottom,
+            title = stringResource(R.string.settings_move_toggled_todos_to_bottom),
+            subtitle = stringResource(R.string.settings_move_toggled_todos_to_bottom_subtitle),
+            checked = settings.moveToggledTodosToBottom,
+            onCheckedChange = { appSettingsRepository.setMoveToggledTodosToBottom(it) },
         )
 
         SettingsDivider()

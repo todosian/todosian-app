@@ -153,7 +153,8 @@ class CategoryViewModel(
     /** Toggles [todo] between open and done, or sets [newStatus] when given. */
     fun toggleTodo(todo: Todo, enableTasksPluginSupport: Boolean, newStatus: Char? = null) {
         viewModelScope.launch {
-            val markers = currentMarkers()
+            val settings = appSettingsRepository.settings.first()
+            val markers = settings.toTaskMarkers()
             val previousLines = _uiState.value.lines
             val newLines = if (newStatus == null) {
                 MarkdownParser.tryToggleTodoWithSubtasks(
@@ -161,6 +162,7 @@ class CategoryViewModel(
                     lineIndex = todo.lineIndex,
                     enableTasksPlugin = enableTasksPluginSupport,
                     markers = markers,
+                    moveToBottomOnDoneChange = settings.moveToggledTodosToBottom,
                 )
             } else {
                 MarkdownParser.tryToggleLine(
@@ -169,6 +171,7 @@ class CategoryViewModel(
                     enableTasksPlugin = enableTasksPluginSupport,
                     markers = markers,
                     newStatus = newStatus,
+                    moveToBottomOnDoneChange = settings.moveToggledTodosToBottom,
                 )
             }
             if (newLines == null) {

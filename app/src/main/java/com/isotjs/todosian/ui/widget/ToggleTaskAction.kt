@@ -76,6 +76,7 @@ class ToggleTaskAction : ActionCallback {
                     lineIndex = targetIndex,
                     enableTasksPlugin = settings.enableTasksPluginSupport,
                     markers = markers,
+                    moveToBottomOnDoneChange = settings.moveToggledTodosToBottom,
                 )
                 if (updatedLines == null) {
                     Log.w(TAG, "Unable to toggle line $targetIndex")

@@ -12,6 +12,7 @@ data class AppSettings(
     val todoGrouping: TodoGrouping = TodoGrouping.GROUPED,
     val todoSort: TodoSort = TodoSort.FILE_ORDER,
     val newTodoFilePosition: NewTodoFilePosition = NewTodoFilePosition.BOTTOM,
+    val moveToggledTodosToBottom: Boolean = false,
     val enableQuickAdd: Boolean = false,
     val enableTasksPluginSupport: Boolean = false,
     val tasksPluginUseEmojisInUi: Boolean = false,
