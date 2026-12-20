@@ -200,6 +200,78 @@ class MarkdownParserTest {
     }
 
     @Test
+    fun addTodo_appends_notes_under_new_todo() {
+        val lines = listOf("# Notes", "- [ ] Existing task")
+
+        val updated = MarkdownParser.addTodo(
+            lines = lines,
+            text = "New thing",
+            notes = listOf("first note", "second note"),
+        )
+
+        assertEquals(
+            listOf(
+                "# Notes",
+                "- [ ] Existing task",
+                "- [ ] New thing",
+                "  first note",
+                "  second note",
+            ),
+            updated,
+        )
+        val todos = MarkdownParser.parse(updated)
+        assertEquals("New thing", todos[1].text)
+        assertEquals(listOf("  first note", "  second note"), todos[1].notes)
+    }
+
+    @Test
+    fun addTodo_inserts_notes_after_frontmatter_when_addAtStart() {
+        val lines = listOf("---", "tags: [daily]", "---", "- [ ] Existing task")
+
+        val updated = MarkdownParser.addTodo(
+            lines = lines,
+            text = "New thing",
+            addAtStart = true,
+            notes = listOf("note"),
+        )
+
+        assertEquals(
+            listOf(
+                "---",
+                "tags: [daily]",
+                "---",
+                "- [ ] New thing",
+                "  note",
+                "- [ ] Existing task",
+            ),
+            updated,
+        )
+    }
+
+    @Test
+    fun addTodo_preserves_relative_indentation_and_blank_lines_in_notes() {
+        val updated = MarkdownParser.addTodo(
+            lines = emptyList(),
+            text = "New thing",
+            notes = listOf("", "first", "", "  nested"),
+        )
+
+        assertEquals(
+            listOf("- [ ] New thing", "  first", "", "    nested"),
+            updated,
+        )
+    }
+
+    @Test
+    fun addTodo_ignores_blank_notes() {
+        val lines = listOf("# Notes", "- [ ] Existing task")
+
+        val updated = MarkdownParser.addTodo(lines, text = "New thing", notes = listOf(""))
+
+        assertEquals(listOf("# Notes", "- [ ] Existing task", "- [ ] New thing"), updated)
+    }
+
+    @Test
     fun addSubTodo_inserts_after_parent_block() {
         val lines = listOf(
             "- [ ] Parent",

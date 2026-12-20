@@ -267,7 +267,7 @@ fun CategoryScreen(
                             },
                     )
                 }
-                if (sheetMode is TodoSheetMode.Edit) {
+                if (sheetMode is TodoSheetMode.Edit || sheetMode == TodoSheetMode.Add) {
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = sheetNotes,
@@ -307,6 +307,7 @@ fun CategoryScreen(
                                     meta = if (settings.enableTasksPluginSupport) sheetMeta else null,
                                     enableTasksPluginSupport = settings.enableTasksPluginSupport,
                                     addAtStart = settings.newTodoFilePosition == NewTodoFilePosition.TOP,
+                                    notes = sheetNotes.split("\n"),
                                 )
 
                                 is TodoSheetMode.Edit -> viewModel.editTodo(

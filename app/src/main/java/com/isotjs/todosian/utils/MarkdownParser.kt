@@ -295,6 +295,7 @@ object MarkdownParser {
         meta: TasksMeta? = null,
         enableTasksPlugin: Boolean = false,
         addAtStart: Boolean = false,
+        notes: List<String> = emptyList(),
         markers: TaskMarkers = TaskMarkers.Default,
     ): List<String> {
         val cleaned = text.trim()
@@ -308,9 +309,17 @@ object MarkdownParser {
             markers = markers,
         )
 
-        if (lines.isEmpty()) return listOf(newLine)
-        return lines.toMutableList().apply {
-            if (addAtStart) add(frontmatterEndIndex(this), newLine) else add(newLine)
+        val insertIndex = when {
+            lines.isEmpty() -> 0
+            addAtStart -> frontmatterEndIndex(lines)
+            else -> lines.size
+        }
+        val updatedLines = lines.toMutableList().apply { add(insertIndex, newLine) }
+
+        val cleanedNotes = stripBaseIndent(notes.dropWhile { it.isBlank() })
+        if (cleanedNotes.all { it.isBlank() }) return updatedLines
+        return updatedLines.toMutableList().apply {
+            addAll(insertIndex + 1, indentNotes(cleanedNotes, "  "))
         }
     }
 

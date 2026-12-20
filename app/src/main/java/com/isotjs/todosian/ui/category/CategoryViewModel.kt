@@ -199,6 +199,7 @@ class CategoryViewModel(
         meta: MarkdownParser.TasksMeta?,
         enableTasksPluginSupport: Boolean,
         addAtStart: Boolean = false,
+        notes: List<String> = emptyList(),
     ) {
         viewModelScope.launch {
             val markers = currentMarkers()
@@ -209,6 +210,7 @@ class CategoryViewModel(
                 meta = meta,
                 enableTasksPlugin = enableTasksPluginSupport,
                 addAtStart = addAtStart,
+                notes = notes,
                 markers = markers,
             )
             if (newLines == previousLines) return@launch
