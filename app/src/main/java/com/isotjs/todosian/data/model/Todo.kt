@@ -22,6 +22,10 @@ fun TasksPriority?.priorityRank(): Int {
 
 data class Todo(
     val id: String,
+    // Stable identity derived from task metadata, notes, and subtasks.
+    val identityKey: String = "",
+    // Previous line-based identity, used to migrate saved collapsed states.
+    val legacyId: String = "",
     val text: String,
     // True for closed statuses: done (x, X) and cancelled (-).
     val isDone: Boolean,

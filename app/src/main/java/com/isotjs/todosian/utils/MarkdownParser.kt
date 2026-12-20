@@ -2,7 +2,9 @@ package com.isotjs.todosian.utils
 
 import com.isotjs.todosian.data.model.TasksPriority
 import com.isotjs.todosian.data.model.Todo
+import java.security.MessageDigest
 import java.time.LocalDate
+import java.util.Base64
 
 data class TaskMarkers(
     val created: String = "➕",
@@ -35,7 +37,6 @@ object MarkdownParser {
     private fun isTodoLine(line: String): Boolean = todoRegex.matches(line)
 
     fun parse(lines: List<String>, markers: TaskMarkers = TaskMarkers.Default): List<Todo> {
-        val idOccurrences = HashMap<String, Int>()
         val notesByTodoLineIndex = HashMap<Int, MutableList<String>>()
         val ownerStack = ArrayList<Int>()
         val pendingBlanks = ArrayList<String>()
@@ -91,7 +92,7 @@ object MarkdownParser {
         }
         attachPendingBlanks()
 
-        return lines.mapIndexedNotNull { index, line ->
+        val todos = lines.mapIndexedNotNull { index, line ->
             val match = todoRegex.matchEntire(line) ?: return@mapIndexedNotNull null
             val indentPrefix = match.groupValues[1]
             val status = match.groupValues[2][0]
@@ -104,11 +105,9 @@ object MarkdownParser {
                 text = parsed.mainText,
                 meta = parsed.meta,
             )
-            val occurrence = idOccurrences.getOrDefault(baseId, 0)
-            idOccurrences[baseId] = occurrence + 1
 
             Todo(
-                id = if (occurrence == 0) baseId else "$baseId\u001F$occurrence",
+                id = baseId,
                 text = parsed.mainText,
                 isDone = isClosedStatus(status),
                 status = status,
@@ -124,10 +123,106 @@ object MarkdownParser {
                 recurrence = parsed.meta.recurrence,
             )
         }
+        return assignStableIds(todos)
+    }
+
+    private fun assignStableIds(todos: List<Todo>): List<Todo> {
+        if (todos.isEmpty()) return todos
+        val subtreeKeys = subtreeKeys(todos)
+        val identityKeys = todos.mapIndexed { index, todo ->
+            "${todo.id}\u001E${subtreeKeys[index]}"
+        }
+        val identityOccurrences = HashMap<String, Int>()
+        val legacyOccurrences = HashMap<String, Int>()
+        return todos.mapIndexed { index, todo ->
+            val identityKey = identityKeys[index]
+            val identityOccurrence = identityOccurrences.getOrDefault(identityKey, 0)
+            identityOccurrences[identityKey] = identityOccurrence + 1
+
+            val legacyOccurrence = legacyOccurrences.getOrDefault(todo.id, 0)
+            legacyOccurrences[todo.id] = legacyOccurrence + 1
+            todo.copy(
+                id = if (identityOccurrence == 0) identityKey else "$identityKey\u001F$identityOccurrence",
+                identityKey = identityKey,
+                legacyId = if (legacyOccurrence == 0) todo.id else "${todo.id}\u001F$legacyOccurrence",
+            )
+        }
+    }
+
+    private fun subtreeKeys(todos: List<Todo>): List<String> {
+        val keys = arrayOfNulls<String>(todos.size)
+        val digest = MessageDigest.getInstance("SHA-256")
+        for (index in todos.indices.reversed()) {
+            digest.reset()
+            digest.updateDigestPiece(todos[index].id)
+            for (note in todos[index].notes) {
+                digest.updateDigestPiece(note)
+            }
+
+            val parentIndent = todos[index].indentLevel
+            var cursor = index + 1
+            while (cursor < todos.size && todos[cursor].indentLevel > parentIndent) {
+                val childIndent = todos[cursor].indentLevel
+                digest.updateDigestPiece(childIndent.toString())
+                digest.updateDigestPiece(keys[cursor].orEmpty())
+                cursor++
+                while (cursor < todos.size && todos[cursor].indentLevel > childIndent) {
+                    cursor++
+                }
+            }
+            keys[index] = Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest())
+        }
+        return keys.map { it.orEmpty() }
+    }
+
+    private fun MessageDigest.updateDigestPiece(value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        update((bytes.size ushr 24).toByte())
+        update((bytes.size ushr 16).toByte())
+        update((bytes.size ushr 8).toByte())
+        update(bytes.size.toByte())
+        update(bytes)
     }
 
     /** Done (`x`, `X`) and cancelled (`-`) tasks are closed; every other status is open. */
     fun isClosedStatus(status: Char): Boolean = status == 'x' || status == 'X' || status == '-'
+
+    /** Finds the single todo matching both [identityKey] and [text], or null when missing or ambiguous. */
+    fun resolveTodoByIdentity(
+        lines: List<String>,
+        identityKey: String,
+        text: String,
+        markers: TaskMarkers = TaskMarkers.Default,
+    ): Todo? {
+        if (identityKey.isEmpty()) return null
+        return parse(lines, markers).singleOrNull {
+            it.identityKey == identityKey && it.text == text
+        }
+    }
+
+    /** Resolves a selected task from its validated current snapshot or requires one stale match. */
+    fun resolveTodoForMutation(
+        lines: List<String>,
+        selectedTodo: Todo,
+        markers: TaskMarkers = TaskMarkers.Default,
+        isCurrentSnapshotSelection: Boolean = false,
+    ): Todo? {
+        if (selectedTodo.identityKey.isEmpty()) return null
+        val todos = parse(lines, markers)
+        fun matchesIdentity(todo: Todo): Boolean =
+            todo.identityKey == selectedTodo.identityKey &&
+                todo.text == selectedTodo.text &&
+                todo.status == selectedTodo.status
+
+        if (isCurrentSnapshotSelection) {
+            return todos.singleOrNull {
+                it.lineIndex == selectedTodo.lineIndex &&
+                    it.id == selectedTodo.id &&
+                    matchesIdentity(it)
+            }
+        }
+        return todos.singleOrNull(::matchesIdentity)
+    }
 
     private fun isDoneStatus(status: Char): Boolean = status == 'x' || status == 'X'
 
@@ -825,7 +920,7 @@ object MarkdownParser {
         val parentIndent = indentLevel(match.groupValues[1])
         if (parentIndent != 0) return lines
 
-        val endIndex = blockContentEndIndex(lines, lineIndex, parentIndent)
+        val endIndex = blockEndIndex(lines, lineIndex, parentIndent)
         if (lines.subList(endIndex, lines.size).none { it.isNotBlank() }) return lines
 
         val block = lines.subList(lineIndex, endIndex).toList()

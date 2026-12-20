@@ -156,10 +156,15 @@ class CategoryViewModel(
             val settings = appSettingsRepository.settings.first()
             val markers = settings.toTaskMarkers()
             val previousLines = _uiState.value.lines
+            val currentTodo = resolveCurrentTodo(todo, previousLines, markers) ?: run {
+                _events.emit(Event.ShowMessage(R.string.error_read_failed))
+                refreshFromDisk(showLoading = false)
+                return@launch
+            }
             val newLines = if (newStatus == null) {
                 MarkdownParser.tryToggleTodoWithSubtasks(
                     lines = previousLines,
-                    lineIndex = todo.lineIndex,
+                    lineIndex = currentTodo.lineIndex,
                     enableTasksPlugin = enableTasksPluginSupport,
                     markers = markers,
                     moveToBottomOnDoneChange = settings.moveToggledTodosToBottom,
@@ -167,7 +172,7 @@ class CategoryViewModel(
             } else {
                 MarkdownParser.tryToggleLine(
                     lines = previousLines,
-                    lineIndex = todo.lineIndex,
+                    lineIndex = currentTodo.lineIndex,
                     enableTasksPlugin = enableTasksPluginSupport,
                     markers = markers,
                     newStatus = newStatus,
@@ -244,9 +249,14 @@ class CategoryViewModel(
         viewModelScope.launch {
             val markers = currentMarkers()
             val previousLines = _uiState.value.lines
+            val currentParent = resolveCurrentTodo(parent, previousLines, markers) ?: run {
+                _events.emit(Event.ShowMessage(R.string.error_read_failed))
+                refreshFromDisk(showLoading = false)
+                return@launch
+            }
             val newLines = MarkdownParser.addSubTodo(
                 lines = previousLines,
-                parentLineIndex = parent.lineIndex,
+                parentLineIndex = currentParent.lineIndex,
                 text = text,
                 meta = meta,
                 enableTasksPlugin = enableTasksPluginSupport,
@@ -285,17 +295,22 @@ class CategoryViewModel(
         viewModelScope.launch {
             val markers = currentMarkers()
             val previousLines = _uiState.value.lines
+            val currentTodo = resolveCurrentTodo(todo, previousLines, markers) ?: run {
+                _events.emit(Event.ShowMessage(R.string.error_read_failed))
+                refreshFromDisk(showLoading = false)
+                return@launch
+            }
             val newLines = if (enableTasksPluginSupport) {
                 MarkdownParser.editTodo(
                     lines = previousLines,
-                    lineIndex = todo.lineIndex,
+                    lineIndex = currentTodo.lineIndex,
                     newText = newText,
                     meta = meta,
                     enableTasksPlugin = true,
                     markers = markers,
                 )
             } else {
-                val updated = MarkdownParser.tryEditTodoText(previousLines, todo.lineIndex, newText, markers)
+                val updated = MarkdownParser.tryEditTodoText(previousLines, currentTodo.lineIndex, newText, markers)
                 if (updated == null) {
                     _events.emit(Event.ShowMessage(R.string.error_read_failed))
                     refreshFromDisk(showLoading = false)
@@ -303,7 +318,7 @@ class CategoryViewModel(
                 }
                 updated
             }
-            val finalLines = MarkdownParser.tryEditTodoNotes(newLines, todo.lineIndex, notes) ?: newLines
+            val finalLines = MarkdownParser.tryEditTodoNotes(newLines, currentTodo.lineIndex, notes) ?: newLines
 
             applyLines(finalLines, markers)
 
@@ -326,7 +341,12 @@ class CategoryViewModel(
         viewModelScope.launch {
             val markers = currentMarkers()
             val previousLines = _uiState.value.lines
-            val newLines = MarkdownParser.tryDeleteTodoWithSubtasks(previousLines, todo.lineIndex)
+            val currentTodo = resolveCurrentTodo(todo, previousLines, markers) ?: run {
+                _events.emit(Event.ShowMessage(R.string.error_read_failed))
+                refreshFromDisk(showLoading = false)
+                return@launch
+            }
+            val newLines = MarkdownParser.tryDeleteTodoWithSubtasks(previousLines, currentTodo.lineIndex)
             if (newLines == null) {
                 _events.emit(Event.ShowMessage(R.string.error_read_failed))
                 refreshFromDisk(showLoading = false)
@@ -352,13 +372,18 @@ class CategoryViewModel(
 
     fun moveTodo(todo: Todo, targetUri: Uri) {
         viewModelScope.launch {
-            if (todo.indentLevel > 0) {
+            val markers = currentMarkers()
+            val previousLines = _uiState.value.lines
+            val currentTodo = resolveCurrentTodo(todo, previousLines, markers) ?: run {
+                _events.emit(Event.ShowMessage(R.string.error_read_failed))
+                refreshFromDisk(showLoading = false)
+                return@launch
+            }
+            if (currentTodo.indentLevel > 0) {
                 _events.emit(Event.ShowMessage(R.string.category_move_subtask_disabled))
                 return@launch
             }
-            val markers = currentMarkers()
-            val previousLines = _uiState.value.lines
-            val newLines = MarkdownParser.tryDeleteTodoWithSubtasks(previousLines, todo.lineIndex)
+            val newLines = MarkdownParser.tryDeleteTodoWithSubtasks(previousLines, currentTodo.lineIndex)
             if (newLines == null) {
                 _events.emit(Event.ShowMessage(R.string.error_read_failed))
                 refreshFromDisk(showLoading = false)
@@ -369,7 +394,7 @@ class CategoryViewModel(
 
             inFlightWrites.incrementAndGet()
             try {
-                val result = fileRepository.moveTodoLine(categoryUri, targetUri, todo.lineIndex)
+                val result = fileRepository.moveTodoLine(categoryUri, targetUri, currentTodo, previousLines, markers)
                 if (result.isFailure) {
                     if (_uiState.value.lines == newLines) {
                         applyLines(previousLines, markers)
@@ -386,9 +411,16 @@ class CategoryViewModel(
 
     fun copyTodo(todo: Todo, targetUri: Uri) {
         viewModelScope.launch {
+            val markers = currentMarkers()
+            val previousLines = _uiState.value.lines
+            val currentTodo = resolveCurrentTodo(todo, previousLines, markers) ?: run {
+                _events.emit(Event.ShowMessage(R.string.error_read_failed))
+                refreshFromDisk(showLoading = false)
+                return@launch
+            }
             inFlightWrites.incrementAndGet()
             try {
-                val result = fileRepository.copyTodoLine(categoryUri, targetUri, todo.lineIndex)
+                val result = fileRepository.copyTodoLine(categoryUri, targetUri, currentTodo, previousLines, markers)
                 if (result.isFailure) {
                     _events.emit(Event.ShowMessage(R.string.error_write_failed))
                 } else {
@@ -398,6 +430,18 @@ class CategoryViewModel(
                 onWriteFinishedMaybeRefresh()
             }
         }
+    }
+
+    private fun resolveCurrentTodo(todo: Todo, lines: List<String>, markers: TaskMarkers): Todo? {
+        val state = _uiState.value
+        val isCurrentSnapshotSelection =
+            (state.activeTodos + state.completedTodos).any { it === todo }
+        return MarkdownParser.resolveTodoForMutation(
+            lines = lines,
+            selectedTodo = todo,
+            markers = markers,
+            isCurrentSnapshotSelection = isCurrentSnapshotSelection,
+        )
     }
 
     private fun onWriteFinishedMaybeRefresh() {

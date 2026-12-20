@@ -208,8 +208,8 @@
     <string name="settings_todo_grouping">Todo ordering</string>
     <string name="settings_grouping_grouped">Grouped (Active/Completed)</string>
     <string name="settings_grouping_file_order">File order</string>
-    <string name="settings_move_toggled_todos_to_bottom">Move toggled tasks to bottom</string>
-    <string name="settings_move_toggled_todos_to_bottom_subtitle">When you mark a task done or reopen it, move it with its notes and subtasks to the end of the file.</string>
+    <string name="settings_move_toggled_todos_to_bottom">Move toggled top-level tasks to bottom</string>
+    <string name="settings_move_toggled_todos_to_bottom_subtitle">When you mark a top-level task done or reopen it, move it with its notes and subtasks to the end of the file.</string>
     <string name="settings_todo_sort">Todo sorting</string>
     <string name="settings_todo_sort_file_order">File order</string>
     <string name="settings_todo_sort_priority_desc">Priority (high to low)</string>

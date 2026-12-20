@@ -10,6 +10,7 @@ import android.provider.DocumentsContract
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import com.isotjs.todosian.data.model.Category
+import com.isotjs.todosian.data.model.Todo
 import com.isotjs.todosian.data.settings.AppSettingsRepository
 import com.isotjs.todosian.utils.MarkdownParser
 import com.isotjs.todosian.utils.TaskMarkers
@@ -83,9 +84,21 @@ interface FileRepository {
 
     fun requestWidgetRefresh()
 
-    suspend fun moveTodoLine(sourceUri: Uri, targetUri: Uri, lineIndex: Int): Result<Unit>
+    suspend fun moveTodoLine(
+        sourceUri: Uri,
+        targetUri: Uri,
+        todo: Todo,
+        snapshotLines: List<String>,
+        markers: TaskMarkers,
+    ): Result<Unit>
 
-    suspend fun copyTodoLine(sourceUri: Uri, targetUri: Uri, lineIndex: Int): Result<Unit>
+    suspend fun copyTodoLine(
+        sourceUri: Uri,
+        targetUri: Uri,
+        todo: Todo,
+        snapshotLines: List<String>,
+        markers: TaskMarkers,
+    ): Result<Unit>
 
     fun hasPersistedReadWritePermission(uri: Uri): Boolean
 
@@ -319,37 +332,65 @@ class SafFileRepository(
     override fun isCategoryArchived(uri: Uri): Boolean =
         uri.toString() in preferencesManager.getArchivedCategoryUris()
 
-    override suspend fun moveTodoLine(sourceUri: Uri, targetUri: Uri, lineIndex: Int): Result<Unit> {
+    override suspend fun moveTodoLine(
+        sourceUri: Uri,
+        targetUri: Uri,
+        todo: Todo,
+        snapshotLines: List<String>,
+        markers: TaskMarkers,
+    ): Result<Unit> {
         if (!isCategoryUri(sourceUri) || !isCategoryUri(targetUri)) return foreignUriError()
         return withContext(Dispatchers.IO) {
             runCatching {
-                val sourceLines = readLinesInternal(sourceUri)
-                val targetLines = readLinesInternal(targetUri)
-                val updated = MarkdownParser.tryMoveTodoLine(
-                    sourceLines = sourceLines,
-                    lineIndex = lineIndex,
-                    targetLines = targetLines,
-                ) ?: throw IllegalStateException("Invalid todo line")
+                fileMutex.withLock {
+                    val sourceLines = readLinesInternal(sourceUri)
+                    val targetLines = readLinesInternal(targetUri)
+                    val currentTodo = MarkdownParser.resolveTodoForMutation(
+                        lines = sourceLines,
+                        selectedTodo = todo,
+                        markers = markers,
+                        isCurrentSnapshotSelection = sourceLines == snapshotLines,
+                    ) ?: throw IllegalStateException("Todo no longer exists or is ambiguous")
+                    val updated = MarkdownParser.tryMoveTodoLine(
+                        sourceLines = sourceLines,
+                        lineIndex = currentTodo.lineIndex,
+                        targetLines = targetLines,
+                    ) ?: throw IllegalStateException("Invalid todo line")
 
-                writeLinesInternal(sourceUri, updated.first)
-                writeLinesInternal(targetUri, updated.second)
+                    writeLinesInternal(sourceUri, updated.first)
+                    writeLinesInternal(targetUri, updated.second)
+                }
             }
         }
     }
 
-    override suspend fun copyTodoLine(sourceUri: Uri, targetUri: Uri, lineIndex: Int): Result<Unit> {
+    override suspend fun copyTodoLine(
+        sourceUri: Uri,
+        targetUri: Uri,
+        todo: Todo,
+        snapshotLines: List<String>,
+        markers: TaskMarkers,
+    ): Result<Unit> {
         if (!isCategoryUri(sourceUri) || !isCategoryUri(targetUri)) return foreignUriError()
         return withContext(Dispatchers.IO) {
             runCatching {
-                val sourceLines = readLinesInternal(sourceUri)
-                val targetLines = readLinesInternal(targetUri)
-                val updated = MarkdownParser.tryCopyTodoLine(
-                    sourceLines = sourceLines,
-                    lineIndex = lineIndex,
-                    targetLines = targetLines,
-                ) ?: throw IllegalStateException("Invalid todo line")
+                fileMutex.withLock {
+                    val sourceLines = readLinesInternal(sourceUri)
+                    val targetLines = readLinesInternal(targetUri)
+                    val currentTodo = MarkdownParser.resolveTodoForMutation(
+                        lines = sourceLines,
+                        selectedTodo = todo,
+                        markers = markers,
+                        isCurrentSnapshotSelection = sourceLines == snapshotLines,
+                    ) ?: throw IllegalStateException("Todo no longer exists or is ambiguous")
+                    val updated = MarkdownParser.tryCopyTodoLine(
+                        sourceLines = sourceLines,
+                        lineIndex = currentTodo.lineIndex,
+                        targetLines = targetLines,
+                    ) ?: throw IllegalStateException("Invalid todo line")
 
-                writeLinesInternal(targetUri, updated.second)
+                    writeLinesInternal(targetUri, updated.second)
+                }
             }
         }
     }

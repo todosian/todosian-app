@@ -15,19 +15,28 @@ class WidgetSnapshotTest {
         isDone: Boolean = false,
         lineIndex: Int = 0,
         dueDate: String? = null,
-    ) = Todo(id = "", text = text, isDone = isDone, lineIndex = lineIndex, dueDate = dueDate)
+        identityKey: String = "",
+    ) = Todo(
+        id = "",
+        identityKey = identityKey,
+        text = text,
+        isDone = isDone,
+        lineIndex = lineIndex,
+        dueDate = dueDate,
+    )
 
     private fun item(
         text: String,
         isDone: Boolean = false,
         lineIndex: Int = 0,
         dueDate: String? = null,
+        identityKey: String = "",
         categoryUri: String = "content://category",
         categoryName: String = "Inbox",
     ) = WidgetTaskItem(
         categoryUri = categoryUri,
         categoryName = categoryName,
-        todo = todo(text, isDone, lineIndex, dueDate),
+        todo = todo(text, isDone, lineIndex, dueDate, identityKey),
     )
 
     @Test
@@ -36,7 +45,7 @@ class WidgetSnapshotTest {
             hasFolder = true,
             activeCount = 2,
             items = listOf(
-                item("Active task", lineIndex = 3),
+                item("Active task", lineIndex = 3, identityKey = "active-identity"),
                 item("Due task", lineIndex = 7, dueDate = "2026-10-12"),
                 item("Done task", isDone = true, lineIndex = 1),
             ),

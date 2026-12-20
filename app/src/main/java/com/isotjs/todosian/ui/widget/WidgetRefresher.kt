@@ -130,6 +130,7 @@ internal data class WidgetSnapshot(
             val prefix = "$ITEM_KEY_PREFIX$index."
             prefs.remove(stringPreferencesKey("${prefix}category_uri"))
             prefs.remove(stringPreferencesKey("${prefix}category_name"))
+            prefs.remove(stringPreferencesKey("${prefix}identity"))
             prefs.remove(stringPreferencesKey("${prefix}text"))
             prefs.remove(stringPreferencesKey("${prefix}line_index"))
             prefs.remove(stringPreferencesKey("${prefix}is_done"))
@@ -147,6 +148,9 @@ internal data class WidgetSnapshot(
             val prefix = "$ITEM_KEY_PREFIX$index."
             prefs[stringPreferencesKey("${prefix}category_uri")] = item.categoryUri
             prefs[stringPreferencesKey("${prefix}category_name")] = item.categoryName
+            item.todo.identityKey.takeIf { it.isNotEmpty() }?.let {
+                prefs[stringPreferencesKey("${prefix}identity")] = it
+            }
             prefs[stringPreferencesKey("${prefix}text")] = item.todo.text
             prefs[intPreferencesKey("${prefix}line_index")] = item.todo.lineIndex
             prefs[booleanPreferencesKey("${prefix}is_done")] = item.todo.isDone
@@ -170,6 +174,7 @@ internal data class WidgetSnapshot(
                 val prefix = "$ITEM_KEY_PREFIX$index."
                 val categoryUri = prefs[stringPreferencesKey("${prefix}category_uri")] ?: continue
                 val text = prefs[stringPreferencesKey("${prefix}text")] ?: continue
+                val identityKey = prefs[stringPreferencesKey("${prefix}identity")] ?: ""
                 val lineIndex = prefs[intPreferencesKey("${prefix}line_index")] ?: continue
                 val isDone = prefs[booleanPreferencesKey("${prefix}is_done")] ?: false
                 val dueDate = prefs[stringPreferencesKey("${prefix}due_date")]
@@ -178,8 +183,9 @@ internal data class WidgetSnapshot(
                         categoryUri = categoryUri,
                         categoryName = prefs[stringPreferencesKey("${prefix}category_name")] ?: "",
                         todo = Todo(
-                            // `id` is a per-parse random UUID and is not part of the snapshot.
+                            // `id` is a per-parse occurrence key and is not part of the snapshot.
                             id = "",
+                            identityKey = identityKey,
                             text = text,
                             isDone = isDone,
                             lineIndex = lineIndex,

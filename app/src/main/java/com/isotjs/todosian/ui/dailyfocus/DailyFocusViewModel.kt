@@ -137,10 +137,15 @@ class DailyFocusViewModel(
             val settings = appSettingsRepository.settings.first()
             val markers = settings.toTaskMarkers()
             val previousLines = currentLinesFor(task)
+            val currentTodo = resolveCurrentTodo(task, previousLines, markers) ?: run {
+                _events.emit(Event.ShowMessage(R.string.error_read_failed))
+                refreshFromDisk(showLoading = false)
+                return@launch
+            }
             val newLines = if (newStatus == null) {
                 MarkdownParser.tryToggleTodoWithSubtasks(
                     lines = previousLines,
-                    lineIndex = task.todo.lineIndex,
+                    lineIndex = currentTodo.lineIndex,
                     enableTasksPlugin = enableTasksPluginSupport,
                     markers = markers,
                     moveToBottomOnDoneChange = settings.moveToggledTodosToBottom,
@@ -148,7 +153,7 @@ class DailyFocusViewModel(
             } else {
                 MarkdownParser.tryToggleLine(
                     lines = previousLines,
-                    lineIndex = task.todo.lineIndex,
+                    lineIndex = currentTodo.lineIndex,
                     enableTasksPlugin = enableTasksPluginSupport,
                     markers = markers,
                     newStatus = newStatus,
@@ -187,17 +192,22 @@ class DailyFocusViewModel(
         viewModelScope.launch {
             val markers = currentMarkers()
             val previousLines = currentLinesFor(task)
+            val currentTodo = resolveCurrentTodo(task, previousLines, markers) ?: run {
+                _events.emit(Event.ShowMessage(R.string.error_read_failed))
+                refreshFromDisk(showLoading = false)
+                return@launch
+            }
             val newLines = if (enableTasksPluginSupport) {
                 MarkdownParser.editTodo(
                     lines = previousLines,
-                    lineIndex = task.todo.lineIndex,
+                    lineIndex = currentTodo.lineIndex,
                     newText = newText,
                     meta = meta,
                     enableTasksPlugin = true,
                     markers = markers,
                 )
             } else {
-                val updated = MarkdownParser.tryEditTodoText(previousLines, task.todo.lineIndex, newText, markers)
+                val updated = MarkdownParser.tryEditTodoText(previousLines, currentTodo.lineIndex, newText, markers)
                 if (updated == null) {
                     _events.emit(Event.ShowMessage(R.string.error_read_failed))
                     refreshFromDisk(showLoading = false)
@@ -205,7 +215,7 @@ class DailyFocusViewModel(
                 }
                 updated
             }
-            val finalLines = MarkdownParser.tryEditTodoNotes(newLines, task.todo.lineIndex, notes) ?: newLines
+            val finalLines = MarkdownParser.tryEditTodoNotes(newLines, currentTodo.lineIndex, notes) ?: newLines
 
             applyLines(task.categoryUri, finalLines, markers)
 
@@ -228,7 +238,12 @@ class DailyFocusViewModel(
         viewModelScope.launch {
             val markers = currentMarkers()
             val previousLines = currentLinesFor(task)
-            val newLines = MarkdownParser.tryDeleteTodoWithSubtasks(previousLines, task.todo.lineIndex)
+            val currentTodo = resolveCurrentTodo(task, previousLines, markers) ?: run {
+                _events.emit(Event.ShowMessage(R.string.error_read_failed))
+                refreshFromDisk(showLoading = false)
+                return@launch
+            }
+            val newLines = MarkdownParser.tryDeleteTodoWithSubtasks(previousLines, currentTodo.lineIndex)
             if (newLines == null) {
                 _events.emit(Event.ShowMessage(R.string.error_read_failed))
                 refreshFromDisk(showLoading = false)
@@ -254,6 +269,20 @@ class DailyFocusViewModel(
 
     sealed interface Event {
         data class ShowMessage(@param:StringRes val messageResId: Int) : Event
+    }
+
+    private fun resolveCurrentTodo(
+        task: DailyFocusTask,
+        lines: List<String>,
+        markers: TaskMarkers,
+    ): Todo? {
+        val isCurrentSnapshotSelection = _uiState.value.tasks.any { it === task }
+        return MarkdownParser.resolveTodoForMutation(
+            lines = lines,
+            selectedTodo = task.todo,
+            markers = markers,
+            isCurrentSnapshotSelection = isCurrentSnapshotSelection,
+        )
     }
 
     private fun currentLinesFor(task: DailyFocusTask): List<String> =

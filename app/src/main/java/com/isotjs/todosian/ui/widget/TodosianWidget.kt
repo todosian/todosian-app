@@ -253,6 +253,7 @@ class TodosianWidget : GlanceAppWidget() {
                 actionParametersOf(
                     ToggleTaskAction.PARAM_CATEGORY_URI to item.categoryUri,
                     ToggleTaskAction.PARAM_LINE_INDEX to todo.lineIndex,
+                    ToggleTaskAction.PARAM_TODO_IDENTITY to todo.identityKey,
                     ToggleTaskAction.PARAM_TODO_TEXT to todo.text,
                 )
             )

@@ -173,10 +173,12 @@ fun CategoryScreen(
         // The initial state is empty while the note is still loading; pruning then would
         // discard the persisted collapsed ids before the todos are available.
         if (uiState.isLoading) return@LaunchedEffect
-        val knownIds = (uiState.activeTodos + uiState.completedTodos)
-            .mapTo(HashSet()) { it.id }
+        val allTodos = uiState.activeTodos + uiState.completedTodos
+        val knownIds = allTodos.mapTo(HashSet()) { it.id }
         if (knownIds.isEmpty()) return@LaunchedEffect
-        val pruned = collapsedTodoIds.intersect(knownIds)
+        val legacyIdMap = allTodos.associate { it.legacyId to it.id }
+        val migratedCollapsedIds = collapsedTodoIds.mapTo(HashSet()) { legacyIdMap[it] ?: it }
+        val pruned = migratedCollapsedIds.intersect(knownIds)
         if (pruned != collapsedTodoIds) {
             collapsedTodoIds = pruned
             collapsedTodoRepository.setCollapsedTodoIds(categoryUri, pruned)
