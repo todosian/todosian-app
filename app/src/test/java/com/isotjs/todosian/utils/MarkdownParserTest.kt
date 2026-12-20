@@ -2217,6 +2217,15 @@ class MarkdownParserTest {
     }
 
     @Test
+    fun resolveTodoForMutation_resolves_unique_task_after_another_task_moves() {
+        val oldLines = listOf("- [ ] Other", "- [ ] Copy me")
+        val selected = MarkdownParser.parse(oldLines)[1]
+        val updatedLines = listOf("- [ ] Copy me", "- [x] Other")
+
+        assertEquals(0, MarkdownParser.resolveTodoForMutation(updatedLines, selected)?.lineIndex)
+    }
+
+    @Test
     fun resolveTodoForMutation_rejects_stale_duplicate_even_if_status_matches_uniquely() {
         val oldLines = listOf("- [ ] Same", "- [x] Same")
         val selectedDone = MarkdownParser.parse(oldLines)[1]

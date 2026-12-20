@@ -381,8 +381,8 @@ class SafFileRepository(
                         targetLines = targetLines,
                     ) ?: throw IllegalStateException("Invalid todo line")
 
-                    writeLinesInternal(sourceUri, updated.first)
                     writeLinesInternal(targetUri, updated.second)
+                    writeLinesInternal(sourceUri, updated.first)
                 }
             }
         }
