@@ -218,8 +218,8 @@
     <string name="settings_new_todo_file_position_bottom">Bottom of file</string>
     <string name="settings_default_add_task_file">Add task widget opens</string>
     <string name="settings_default_add_task_file_ask">Ask every time</string>
-    <string name="settings_quick_add_enabled">Quick add on Home</string>
-    <string name="settings_quick_add_enabled_subtitle">Show a task field at the bottom of Home.</string>
+    <string name="settings_quick_add_enabled">Quick add bar</string>
+    <string name="settings_quick_add_enabled_subtitle">Show a task field at the bottom of Home and categories.</string>
     <string name="settings_quick_add_category">Default quick-add category</string>
     <string name="settings_quick_add_category_ask">Prompt each time</string>
 

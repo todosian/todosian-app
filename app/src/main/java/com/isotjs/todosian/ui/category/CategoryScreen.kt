@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +83,7 @@ import com.isotjs.todosian.ui.components.TodosianDimens
 import com.isotjs.todosian.ui.components.TodosianEmptyState
 import com.isotjs.todosian.ui.components.TodosianLoadingIndicator
 import com.isotjs.todosian.ui.components.TodosianPullToRefreshBox
+import com.isotjs.todosian.ui.components.TodosianQuickAddBar
 import com.isotjs.todosian.ui.components.TodosianSectionHeader
 import com.isotjs.todosian.ui.components.todosianFabShape
 import com.isotjs.todosian.utils.MarkdownParser
@@ -146,6 +148,7 @@ fun CategoryScreen(
     var sheetText by remember { mutableStateOf("") }
     var sheetNotes by remember { mutableStateOf("") }
     var sheetMeta by remember { mutableStateOf(MarkdownParser.TasksMeta()) }
+    var quickAddText by rememberSaveable { mutableStateOf("") }
     var sheetParentTodo by remember { mutableStateOf<Todo?>(null) }
     var deleteTodoTarget by remember { mutableStateOf<Todo?>(null) }
     var deleteTodoHasSubtasks by remember { mutableStateOf(false) }
@@ -461,6 +464,26 @@ fun CategoryScreen(
                     }
                 },
             )
+        },
+        bottomBar = {
+            if (settings.enableQuickAdd && !uiState.isLoading) {
+                TodosianQuickAddBar(
+                    text = quickAddText,
+                    isSaving = false,
+                    onTextChange = { quickAddText = it },
+                    onSubmit = {
+                        if (quickAddText.isNotBlank()) {
+                            viewModel.addTodo(
+                                text = quickAddText,
+                                meta = null,
+                                enableTasksPluginSupport = settings.enableTasksPluginSupport,
+                                addAtStart = settings.newTodoFilePosition == NewTodoFilePosition.TOP,
+                            )
+                            quickAddText = ""
+                        }
+                    },
+                )
+            }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {

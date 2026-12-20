@@ -690,16 +690,24 @@ private fun AddingTasksSection(
             onCheckedChange = { appSettingsRepository.setEnableQuickAdd(it) },
         )
 
-        if (settings.enableQuickAdd) {
-            SettingsDivider()
+        AnimatedVisibility(
+            visible = settings.enableQuickAdd,
+            enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()),
+        ) {
+            Column {
+                SettingsDivider()
 
-            SettingsNavRow(
-                icon = Icons.Filled.Folder,
-                title = stringResource(R.string.settings_quick_add_category),
-                subtitle = quickAddCategoryName
-                    ?: stringResource(R.string.settings_quick_add_category_ask),
-                onClick = onOpenQuickAddCategory,
-            )
+                SettingsNavRow(
+                    icon = Icons.Filled.Folder,
+                    title = stringResource(R.string.settings_quick_add_category),
+                    subtitle = quickAddCategoryName
+                        ?: stringResource(R.string.settings_quick_add_category_ask),
+                    onClick = onOpenQuickAddCategory,
+                )
+            }
         }
 
         SettingsDivider()
