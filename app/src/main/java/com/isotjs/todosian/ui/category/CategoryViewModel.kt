@@ -185,16 +185,14 @@ class CategoryViewModel(
                 return@launch
             }
 
-            applyLines(newLines, markers)
-
             inFlightWrites.incrementAndGet()
             try {
-                val write = fileRepository.writeLines(categoryUri, newLines)
+                val write = fileRepository.writeLinesIfUnchanged(categoryUri, previousLines, newLines)
                 if (write.isFailure) {
-                    if (_uiState.value.lines == newLines) {
-                        applyLines(previousLines, markers)
-                    }
                     _events.emit(Event.ShowMessage(R.string.error_write_failed))
+                    refreshFromDisk(showLoading = false)
+                } else {
+                    applyLines(newLines, markers)
                 }
             } finally {
                 onWriteFinishedMaybeRefresh()
@@ -223,16 +221,14 @@ class CategoryViewModel(
             )
             if (newLines == previousLines) return@launch
 
-            applyLines(newLines, markers)
-
             inFlightWrites.incrementAndGet()
             try {
-                val write = fileRepository.writeLines(categoryUri, newLines)
+                val write = fileRepository.writeLinesIfUnchanged(categoryUri, previousLines, newLines)
                 if (write.isFailure) {
-                    if (_uiState.value.lines == newLines) {
-                        applyLines(previousLines, markers)
-                    }
                     _events.emit(Event.ShowMessage(R.string.error_write_failed))
+                    refreshFromDisk(showLoading = false)
+                } else {
+                    applyLines(newLines, markers)
                 }
             } finally {
                 onWriteFinishedMaybeRefresh()
@@ -268,16 +264,14 @@ class CategoryViewModel(
                 return@launch
             }
 
-            applyLines(newLines, markers)
-
             inFlightWrites.incrementAndGet()
             try {
-                val write = fileRepository.writeLines(categoryUri, newLines)
+                val write = fileRepository.writeLinesIfUnchanged(categoryUri, previousLines, newLines)
                 if (write.isFailure) {
-                    if (_uiState.value.lines == newLines) {
-                        applyLines(previousLines, markers)
-                    }
                     _events.emit(Event.ShowMessage(R.string.error_write_failed))
+                    refreshFromDisk(showLoading = false)
+                } else {
+                    applyLines(newLines, markers)
                 }
             } finally {
                 onWriteFinishedMaybeRefresh()
@@ -320,16 +314,14 @@ class CategoryViewModel(
             }
             val finalLines = MarkdownParser.tryEditTodoNotes(newLines, currentTodo.lineIndex, notes) ?: newLines
 
-            applyLines(finalLines, markers)
-
             inFlightWrites.incrementAndGet()
             try {
-                val write = fileRepository.writeLines(categoryUri, finalLines)
+                val write = fileRepository.writeLinesIfUnchanged(categoryUri, previousLines, finalLines)
                 if (write.isFailure) {
-                    if (_uiState.value.lines == finalLines) {
-                        applyLines(previousLines, markers)
-                    }
                     _events.emit(Event.ShowMessage(R.string.error_write_failed))
+                    refreshFromDisk(showLoading = false)
+                } else {
+                    applyLines(finalLines, markers)
                 }
             } finally {
                 onWriteFinishedMaybeRefresh()
@@ -353,16 +345,14 @@ class CategoryViewModel(
                 return@launch
             }
 
-            applyLines(newLines, markers)
-
             inFlightWrites.incrementAndGet()
             try {
-                val write = fileRepository.writeLines(categoryUri, newLines)
+                val write = fileRepository.writeLinesIfUnchanged(categoryUri, previousLines, newLines)
                 if (write.isFailure) {
-                    if (_uiState.value.lines == newLines) {
-                        applyLines(previousLines, markers)
-                    }
                     _events.emit(Event.ShowMessage(R.string.error_write_failed))
+                    refreshFromDisk(showLoading = false)
+                } else {
+                    applyLines(newLines, markers)
                 }
             } finally {
                 onWriteFinishedMaybeRefresh()
@@ -383,26 +373,16 @@ class CategoryViewModel(
                 _events.emit(Event.ShowMessage(R.string.category_move_subtask_disabled))
                 return@launch
             }
-            val newLines = MarkdownParser.tryDeleteTodoWithSubtasks(previousLines, currentTodo.lineIndex)
-            if (newLines == null) {
-                _events.emit(Event.ShowMessage(R.string.error_read_failed))
-                refreshFromDisk(showLoading = false)
-                return@launch
-            }
-
-            applyLines(newLines, markers)
 
             inFlightWrites.incrementAndGet()
             try {
                 val result = fileRepository.moveTodoLine(categoryUri, targetUri, currentTodo, previousLines, markers)
                 if (result.isFailure) {
-                    if (_uiState.value.lines == newLines) {
-                        applyLines(previousLines, markers)
-                    }
                     _events.emit(Event.ShowMessage(R.string.error_write_failed))
                 } else {
                     _events.emit(Event.ShowMessage(R.string.category_move_success))
                 }
+                refreshFromDisk(showLoading = false)
             } finally {
                 onWriteFinishedMaybeRefresh()
             }
@@ -413,14 +393,9 @@ class CategoryViewModel(
         viewModelScope.launch {
             val markers = currentMarkers()
             val previousLines = _uiState.value.lines
-            val currentTodo = resolveCurrentTodo(todo, previousLines, markers) ?: run {
-                _events.emit(Event.ShowMessage(R.string.error_read_failed))
-                refreshFromDisk(showLoading = false)
-                return@launch
-            }
             inFlightWrites.incrementAndGet()
             try {
-                val result = fileRepository.copyTodoLine(categoryUri, targetUri, currentTodo, previousLines, markers)
+                val result = fileRepository.copyTodoLine(categoryUri, targetUri, todo, previousLines, markers)
                 if (result.isFailure) {
                     _events.emit(Event.ShowMessage(R.string.error_write_failed))
                 } else {

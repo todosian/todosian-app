@@ -101,6 +101,24 @@ class MarkdownParserTest {
     }
 
     @Test
+    fun parse_keeps_unique_collapse_identity_when_notes_and_subtasks_change() {
+        val before = MarkdownParser.parse(listOf(
+            "- [ ] Parent",
+            "  Parent note",
+            "  - [ ] Child",
+        )).first()
+        val after = MarkdownParser.parse(listOf(
+            "- [ ] Parent",
+            "  Updated parent note",
+            "  - [ ] Updated child",
+        )).first()
+
+        assertNotEquals(before.id, after.id)
+        assertNotEquals(before.identityKey, after.identityKey)
+        assertEquals(before.collapseId, after.collapseId)
+    }
+
+    @Test
     fun parse_keeps_id_stable_when_todo_is_completed() {
         val open = MarkdownParser.parse(listOf("- [ ] Task")).single()
         val done = MarkdownParser.parse(listOf("- [x] Task ✅ 2024-03-15")).single()
@@ -1139,7 +1157,7 @@ class MarkdownParserTest {
 
         val hidden = MarkdownParser.hiddenSubtaskLineIndices(
             todos = activeTodos + completedTodos,
-            collapsedTodoIds = setOf(all[0].id),
+            collapsedTodoIds = setOf(all[0].collapseId),
         )
 
         assertEquals(setOf(1, 2), hidden)
@@ -1160,7 +1178,7 @@ class MarkdownParserTest {
 
         val hidden = MarkdownParser.hiddenSubtaskLineIndices(
             todos = after,
-            collapsedTodoIds = setOf(before[0].id),
+            collapsedTodoIds = setOf(before[0].collapseId),
         )
 
         assertEquals(setOf(after[1].lineIndex), hidden)
@@ -1899,6 +1917,31 @@ class MarkdownParserTest {
     }
 
     @Test
+    fun tryToggleTodoWithSubtasks_reopens_cancelled_task_without_completing_children() {
+        val lines = listOf(
+            "- [-] Cancelled",
+            "  - [ ] Child",
+            "- [ ] Other",
+        )
+
+        val result = MarkdownParser.tryToggleTodoWithSubtasks(
+            lines = lines,
+            lineIndex = 0,
+            enableTasksPlugin = false,
+            moveToBottomOnDoneChange = true,
+        )
+
+        assertEquals(
+            listOf(
+                "- [ ] Other",
+                "- [ ] Cancelled",
+                "  - [ ] Child",
+            ),
+            result,
+        )
+    }
+
+    @Test
     fun toggleLineWithSubtasks_moveToBottom_leaves_indented_subtask_in_place() {
         val lines = listOf(
             "- [ ] Parent",
@@ -1983,6 +2026,35 @@ class MarkdownParserTest {
         )
 
         assertEquals(listOf("- [w] First", "- [ ] Second"), result)
+    }
+
+    @Test
+    fun tryToggleLine_moveToBottom_moves_cancelled_task_when_reopened() {
+        val lines = listOf("- [-] Cancelled", "- [ ] Other")
+
+        val result = MarkdownParser.tryToggleLine(
+            lines = lines,
+            lineIndex = 0,
+            enableTasksPlugin = false,
+            moveToBottomOnDoneChange = true,
+        )
+
+        assertEquals(listOf("- [ ] Other", "- [ ] Cancelled"), result)
+    }
+
+    @Test
+    fun tryToggleLine_moveToBottom_keeps_task_when_closed_status_changes() {
+        val lines = listOf("- [x] Done", "- [ ] Other")
+
+        val result = MarkdownParser.tryToggleLine(
+            lines = lines,
+            lineIndex = 0,
+            enableTasksPlugin = false,
+            newStatus = '-',
+            moveToBottomOnDoneChange = true,
+        )
+
+        assertEquals(listOf("- [-] Done", "- [ ] Other"), result)
     }
 
     @Test
@@ -2130,12 +2202,37 @@ class MarkdownParserTest {
     }
 
     @Test
-    fun resolveTodoForMutation_resolves_shifted_status_duplicate_by_unique_match() {
+    fun resolveTodoForMutation_keeps_current_identical_duplicates_actionable() {
+        val lines = listOf("- [ ] Same", "- [ ] Same")
+        val selected = MarkdownParser.parse(lines)[1]
+
+        assertEquals(
+            1,
+            MarkdownParser.resolveTodoForMutation(
+                lines,
+                selected,
+                isCurrentSnapshotSelection = true,
+            )?.lineIndex,
+        )
+    }
+
+    @Test
+    fun resolveTodoForMutation_rejects_stale_duplicate_even_if_status_matches_uniquely() {
         val oldLines = listOf("- [ ] Same", "- [x] Same")
         val selectedDone = MarkdownParser.parse(oldLines)[1]
         val updatedLines = listOf("- [ ] Inserted", "- [ ] Same", "- [x] Same")
 
-        assertEquals(2, MarkdownParser.resolveTodoForMutation(updatedLines, selectedDone)?.lineIndex)
+        assertTrue(selectedDone.isIdentityAmbiguous)
+        assertEquals(null, MarkdownParser.resolveTodoForMutation(updatedLines, selectedDone))
+    }
+
+    @Test
+    fun resolveTodoForMutation_rejects_duplicate_after_statuses_swap() {
+        val oldLines = listOf("- [ ] Same", "- [x] Same")
+        val selectedOpen = MarkdownParser.parse(oldLines).first()
+        val updatedLines = listOf("- [x] Same", "- [ ] Same")
+
+        assertEquals(null, MarkdownParser.resolveTodoForMutation(updatedLines, selectedOpen))
     }
 
     @Test
@@ -2145,6 +2242,18 @@ class MarkdownParserTest {
         val updatedLines = listOf("- [ ] Same", "- [ ] Same")
 
         assertEquals(null, MarkdownParser.resolveTodoForMutation(updatedLines, selected))
+    }
+
+    @Test
+    fun resolveTodoForMutation_rejects_stale_selection_that_was_originally_ambiguous() {
+        val oldLines = listOf("- [ ] Same", "- [ ] Same")
+        val selected = MarkdownParser.parse(oldLines).last()
+
+        assertTrue(selected.isIdentityAmbiguous)
+        assertEquals(
+            null,
+            MarkdownParser.resolveTodoForMutation(listOf("- [ ] Same"), selected),
+        )
     }
 
     @Test
@@ -2162,51 +2271,6 @@ class MarkdownParserTest {
         ))
 
         assertEquals(secondId, after.first().id)
-    }
-
-    @Test
-    fun resolveTodoByIdentity_finds_selected_task_after_line_shift() {
-        val selected = MarkdownParser.parse(listOf(
-            "- [ ] First",
-            "- [ ] Selected",
-        ))[1]
-        val updatedLines = listOf(
-            "# Inserted externally",
-            "- [ ] First",
-            "- [ ] Selected",
-        )
-
-        val resolved = MarkdownParser.resolveTodoByIdentity(
-            lines = updatedLines,
-            identityKey = selected.identityKey,
-            text = selected.text,
-        )
-
-        assertEquals(2, resolved?.lineIndex)
-    }
-
-    @Test
-    fun resolveTodoByIdentity_rejects_missing_or_ambiguous_tasks() {
-        val selected = MarkdownParser.parse(listOf("- [ ] Selected")).single()
-        val duplicateLines = listOf("- [ ] Same", "- [ ] Same")
-        val duplicate = MarkdownParser.parse(duplicateLines).first()
-
-        assertEquals(
-            null,
-            MarkdownParser.resolveTodoByIdentity(
-                lines = listOf("- [ ] Other"),
-                identityKey = selected.identityKey,
-                text = selected.text,
-            ),
-        )
-        assertEquals(
-            null,
-            MarkdownParser.resolveTodoByIdentity(
-                lines = duplicateLines,
-                identityKey = duplicate.identityKey,
-                text = duplicate.text,
-            ),
-        )
     }
 
     @Test

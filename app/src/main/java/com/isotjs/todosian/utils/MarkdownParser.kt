@@ -133,6 +133,8 @@ object MarkdownParser {
             "${todo.id}\u001E${subtreeKeys[index]}"
         }
         val identityOccurrences = HashMap<String, Int>()
+        val identityCounts = identityKeys.groupingBy { it }.eachCount()
+        val taskIdCounts = todos.groupingBy { it.id }.eachCount()
         val legacyOccurrences = HashMap<String, Int>()
         return todos.mapIndexed { index, todo ->
             val identityKey = identityKeys[index]
@@ -141,9 +143,12 @@ object MarkdownParser {
 
             val legacyOccurrence = legacyOccurrences.getOrDefault(todo.id, 0)
             legacyOccurrences[todo.id] = legacyOccurrence + 1
+            val id = if (identityOccurrence == 0) identityKey else "$identityKey\u001F$identityOccurrence"
             todo.copy(
-                id = if (identityOccurrence == 0) identityKey else "$identityKey\u001F$identityOccurrence",
+                id = id,
                 identityKey = identityKey,
+                collapseId = if (taskIdCounts.getValue(todo.id) == 1) todo.id else id,
+                isIdentityAmbiguous = identityCounts.getValue(identityKey) > 1,
                 legacyId = if (legacyOccurrence == 0) todo.id else "${todo.id}\u001F$legacyOccurrence",
             )
         }
@@ -187,20 +192,7 @@ object MarkdownParser {
     /** Done (`x`, `X`) and cancelled (`-`) tasks are closed; every other status is open. */
     fun isClosedStatus(status: Char): Boolean = status == 'x' || status == 'X' || status == '-'
 
-    /** Finds the single todo matching both [identityKey] and [text], or null when missing or ambiguous. */
-    fun resolveTodoByIdentity(
-        lines: List<String>,
-        identityKey: String,
-        text: String,
-        markers: TaskMarkers = TaskMarkers.Default,
-    ): Todo? {
-        if (identityKey.isEmpty()) return null
-        return parse(lines, markers).singleOrNull {
-            it.identityKey == identityKey && it.text == text
-        }
-    }
-
-    /** Resolves a selected task from its validated current snapshot or requires one stale match. */
+    /** Resolves a current selection or requires an unambiguous match for a stale selection. */
     fun resolveTodoForMutation(
         lines: List<String>,
         selectedTodo: Todo,
@@ -221,6 +213,7 @@ object MarkdownParser {
                     matchesIdentity(it)
             }
         }
+        if (selectedTodo.isIdentityAmbiguous) return null
         return todos.singleOrNull(::matchesIdentity)
     }
 
@@ -326,14 +319,14 @@ object MarkdownParser {
         val match = todoRegex.matchEntire(line) ?: return lines
         val parentIndent = indentLevel(match.groupValues[1])
         val originalStatus = match.groupValues[2][0]
-        val isDone = originalStatus == 'x'
+        val isClosed = isClosedStatus(originalStatus)
 
         val endIndex = blockContentEndIndex(lines, lineIndex, parentIndent)
 
         val updatedLines = lines.toMutableList()
         updatedLines[lineIndex] = toggledLine(updatedLines[lineIndex], enableTasksPlugin, today, markers)
 
-        if (!isDone) {
+        if (!isClosed) {
             for (i in lineIndex + 1 until endIndex) {
                 if (isTodoLine(updatedLines[i])) {
                     updatedLines[i] = setLineDone(updatedLines[i], enableTasksPlugin, today, markers)
@@ -343,7 +336,7 @@ object MarkdownParser {
 
         var result: List<String> = updatedLines
         var movedIndex = lineIndex
-        if (!isDone) {
+        if (!isClosed) {
             insertRecurredOccurrenceIfAny(updatedLines, match, lineIndex, enableTasksPlugin, today, markers)?.let {
                 result = it
                 movedIndex = lineIndex + 1
@@ -381,8 +374,8 @@ object MarkdownParser {
 
     /**
      * Computes the line indices of all todos that are sub-todos of a collapsed todo. A todo is
-     * considered collapsed when its stable [Todo.id] is contained in [collapsedTodoIds]. Stable
-     * ids survive external file edits that shift line indices. Descendants of hidden sub-todos
+     * considered collapsed when its stable [Todo.collapseId] is contained in [collapsedTodoIds].
+     * Stable ids survive external file edits that shift line indices. Descendants of hidden sub-todos
      * are counted as hidden as well.
      */
     fun hiddenSubtaskLineIndices(
@@ -409,7 +402,7 @@ object MarkdownParser {
             }
 
             val isHidden = ancestor != null && (
-                ancestor.id in collapsedTodoIds ||
+                ancestor.collapseId in collapsedTodoIds ||
                     ancestor.lineIndex in hiddenLineIndices
                 )
             if (isHidden) {
@@ -750,22 +743,23 @@ object MarkdownParser {
     ): String {
         val match = todoRegex.matchEntire(line) ?: return line
         val indentPrefix = match.groupValues[1]
-        val isDone = match.groupValues[2] == "x"
+        val currentStatus = match.groupValues[2][0]
         val remainder = match.groupValues[3]
-        val newMark = if (isDone) " " else "x"
+        val status = if (isClosedStatus(currentStatus)) ' ' else 'x'
+        val wasDone = isDoneStatus(currentStatus)
+        val becomesDone = isDoneStatus(status) && !wasDone
 
         val newRemainder = if (!enableTasksPlugin) {
             remainder
         } else {
-            val withoutDoneDate = removeCompletionDate(remainder, markers)
-            if (!isDone) {
-                withoutDoneDate + " ${markers.done} ${today.toString()}"
-            } else {
-                withoutDoneDate
+            when {
+                becomesDone -> removeCompletionDate(remainder, markers) + " ${markers.done} ${today.toString()}"
+                wasDone && !isDoneStatus(status) -> removeCompletionDate(remainder, markers)
+                else -> remainder
             }
         }
 
-        return "$indentPrefix- [$newMark] ${newRemainder.trimEnd()}"
+        return "$indentPrefix- [$status] ${newRemainder.trimEnd()}"
     }
 
     private fun setLineDone(
@@ -911,7 +905,7 @@ object MarkdownParser {
             ?.get(2)
             ?.firstOrNull()
             ?: return lines
-        if (isDoneStatus(originalStatus) == isDoneStatus(finalStatus)) return lines
+        if (isClosedStatus(originalStatus) == isClosedStatus(finalStatus)) return lines
         return moveTopLevelTodoBlockToEnd(lines, targetIndex)
     }
 

@@ -166,16 +166,14 @@ class DailyFocusViewModel(
                 return@launch
             }
 
-            applyLines(task.categoryUri, newLines, markers)
-
             inFlightWrites.incrementAndGet()
             try {
-                val write = fileRepository.writeLines(task.categoryUri, newLines)
+                val write = fileRepository.writeLinesIfUnchanged(task.categoryUri, previousLines, newLines)
                 if (write.isFailure) {
-                    if (currentLinesFor(task) == newLines) {
-                        applyLines(task.categoryUri, previousLines, markers)
-                    }
                     _events.emit(Event.ShowMessage(R.string.error_write_failed))
+                    refreshFromDisk(showLoading = false)
+                } else {
+                    applyLines(task.categoryUri, newLines, markers)
                 }
             } finally {
                 onWriteFinishedMaybeRefresh()
@@ -217,16 +215,14 @@ class DailyFocusViewModel(
             }
             val finalLines = MarkdownParser.tryEditTodoNotes(newLines, currentTodo.lineIndex, notes) ?: newLines
 
-            applyLines(task.categoryUri, finalLines, markers)
-
             inFlightWrites.incrementAndGet()
             try {
-                val write = fileRepository.writeLines(task.categoryUri, finalLines)
+                val write = fileRepository.writeLinesIfUnchanged(task.categoryUri, previousLines, finalLines)
                 if (write.isFailure) {
-                    if (currentLinesFor(task) == finalLines) {
-                        applyLines(task.categoryUri, previousLines, markers)
-                    }
                     _events.emit(Event.ShowMessage(R.string.error_write_failed))
+                    refreshFromDisk(showLoading = false)
+                } else {
+                    applyLines(task.categoryUri, finalLines, markers)
                 }
             } finally {
                 onWriteFinishedMaybeRefresh()
@@ -250,16 +246,14 @@ class DailyFocusViewModel(
                 return@launch
             }
 
-            applyLines(task.categoryUri, newLines, markers)
-
             inFlightWrites.incrementAndGet()
             try {
-                val write = fileRepository.writeLines(task.categoryUri, newLines)
+                val write = fileRepository.writeLinesIfUnchanged(task.categoryUri, previousLines, newLines)
                 if (write.isFailure) {
-                    if (currentLinesFor(task) == newLines) {
-                        applyLines(task.categoryUri, previousLines, markers)
-                    }
                     _events.emit(Event.ShowMessage(R.string.error_write_failed))
+                    refreshFromDisk(showLoading = false)
+                } else {
+                    applyLines(task.categoryUri, newLines, markers)
                 }
             } finally {
                 onWriteFinishedMaybeRefresh()

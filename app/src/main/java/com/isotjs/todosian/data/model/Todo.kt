@@ -24,6 +24,10 @@ data class Todo(
     val id: String,
     // Stable identity derived from task metadata, notes, and subtasks.
     val identityKey: String = "",
+    // Identity used to preserve collapsed state when a unique task's notes or subtasks change.
+    val collapseId: String = id,
+    // Whether this task shared its mutation identity with another task in the parsed snapshot.
+    val isIdentityAmbiguous: Boolean = false,
     // Previous line-based identity, used to migrate saved collapsed states.
     val legacyId: String = "",
     val text: String,

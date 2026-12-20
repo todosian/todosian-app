@@ -72,6 +72,13 @@ interface FileRepository {
 
     suspend fun writeLines(uri: Uri, lines: List<String>): Result<Unit>
 
+    /** Writes the new snapshot only if the file still matches the lines used to build it. */
+    suspend fun writeLinesIfUnchanged(
+        uri: Uri,
+        expectedLines: List<String>,
+        updatedLines: List<String>,
+    ): Result<Unit>
+
     suspend fun updateLines(uri: Uri, transform: (List<String>) -> List<String>?): Result<Unit>
 
     suspend fun createCategory(folderUri: Uri, name: String): Result<Uri>
@@ -252,6 +259,23 @@ class SafFileRepository(
         return withContext(Dispatchers.IO) {
             runCatching {
                 fileMutex.withLock { writeLinesInternal(uri, lines) }
+            }
+        }
+    }
+
+    override suspend fun writeLinesIfUnchanged(
+        uri: Uri,
+        expectedLines: List<String>,
+        updatedLines: List<String>,
+    ): Result<Unit> {
+        if (!isCategoryUri(uri)) return foreignUriError()
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                fileMutex.withLock {
+                    val currentLines = readLinesInternal(uri)
+                    check(currentLines == expectedLines) { "File changed before update" }
+                    writeLinesInternal(uri, updatedLines)
+                }
             }
         }
     }

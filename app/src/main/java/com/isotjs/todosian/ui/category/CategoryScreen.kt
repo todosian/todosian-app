@@ -174,10 +174,15 @@ fun CategoryScreen(
         // discard the persisted collapsed ids before the todos are available.
         if (uiState.isLoading) return@LaunchedEffect
         val allTodos = uiState.activeTodos + uiState.completedTodos
-        val knownIds = allTodos.mapTo(HashSet()) { it.id }
+        val knownIds = allTodos.mapTo(HashSet()) { it.collapseId }
         if (knownIds.isEmpty()) return@LaunchedEffect
-        val legacyIdMap = allTodos.associate { it.legacyId to it.id }
-        val migratedCollapsedIds = collapsedTodoIds.mapTo(HashSet()) { legacyIdMap[it] ?: it }
+        val collapseIdMap = buildMap {
+            allTodos.forEach { todo ->
+                put(todo.legacyId, todo.collapseId)
+                put(todo.id, todo.collapseId)
+            }
+        }
+        val migratedCollapsedIds = collapsedTodoIds.mapTo(HashSet()) { collapseIdMap[it] ?: it }
         val pruned = migratedCollapsedIds.intersect(knownIds)
         if (pruned != collapsedTodoIds) {
             collapsedTodoIds = pruned
@@ -601,8 +606,8 @@ fun CategoryScreen(
                                 showNotes = settings.showNotesInTaskList,
                                 compact = settings.compactTodoEntries,
                                 hasSubTasks = MarkdownParser.hasSubtasks(uiState.lines, todo.lineIndex),
-                                isCollapsed = todo.id in collapsedTodoIds,
-                                onToggleCollapse = { toggleCollapse(todo.id) },
+                                isCollapsed = todo.collapseId in collapsedTodoIds,
+                                onToggleCollapse = { toggleCollapse(todo.collapseId) },
                                 onToggle = { viewModel.toggleTodo(todo, settings.enableTasksPluginSupport) },
                                 statusChoices = statusChoices,
                                 onSetStatus = { viewModel.toggleTodo(todo, settings.enableTasksPluginSupport, it) },
@@ -664,8 +669,8 @@ fun CategoryScreen(
                                 showNotes = settings.showNotesInTaskList,
                                 compact = settings.compactTodoEntries,
                                 hasSubTasks = MarkdownParser.hasSubtasks(uiState.lines, todo.lineIndex),
-                                isCollapsed = todo.id in collapsedTodoIds,
-                                onToggleCollapse = { toggleCollapse(todo.id) },
+                                isCollapsed = todo.collapseId in collapsedTodoIds,
+                                onToggleCollapse = { toggleCollapse(todo.collapseId) },
                                 onToggle = { viewModel.toggleTodo(todo, settings.enableTasksPluginSupport) },
                                 statusChoices = statusChoices,
                                 onSetStatus = { viewModel.toggleTodo(todo, settings.enableTasksPluginSupport, it) },
@@ -725,8 +730,8 @@ fun CategoryScreen(
                                 showNotes = settings.showNotesInTaskList,
                                 compact = settings.compactTodoEntries,
                                 hasSubTasks = MarkdownParser.hasSubtasks(uiState.lines, todo.lineIndex),
-                                isCollapsed = todo.id in collapsedTodoIds,
-                                onToggleCollapse = { toggleCollapse(todo.id) },
+                                isCollapsed = todo.collapseId in collapsedTodoIds,
+                                onToggleCollapse = { toggleCollapse(todo.collapseId) },
                                 onToggle = { viewModel.toggleTodo(todo, settings.enableTasksPluginSupport) },
                                 statusChoices = statusChoices,
                                 onSetStatus = { viewModel.toggleTodo(todo, settings.enableTasksPluginSupport, it) },
