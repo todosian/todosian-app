@@ -110,8 +110,8 @@ dependencies {
 tasks.register("updateChangelogJson") {
     val vCode = android.defaultConfig.versionCode
     val vName = android.defaultConfig.versionName
+    val jsonFile = file("src/main/assets/changelog.json")
     doLast {
-        val jsonFile = file("src/main/assets/changelog.json")
         if (jsonFile.exists() && vCode != null && vName != null) {
             val content = jsonFile.readText()
             val updated = content
