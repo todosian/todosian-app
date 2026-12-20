@@ -31,9 +31,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
@@ -145,6 +147,8 @@ fun HomeScreen(
         factory = HomeViewModelFactory(fileRepository, appSettingsRepository, preferencesManager),
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val categoryGridState = rememberLazyGridState()
+    val categoryListState = rememberLazyListState()
     var quickAddText by rememberSaveable { mutableStateOf("") }
     var quickAddCategoryUri by remember { mutableStateOf(preferencesManager.getQuickAddCategoryUri()) }
     var isQuickTodoSaving by remember { mutableStateOf(false) }
@@ -210,7 +214,7 @@ fun HomeScreen(
     )
 
     LaunchedEffect(refreshSignal) {
-        if (refreshSignal > 0L) viewModel.refresh()
+        if (refreshSignal > 0L) viewModel.refresh(showLoading = false)
     }
 
     var showNewCategorySheet by remember { mutableStateOf(false) }
@@ -588,6 +592,7 @@ fun HomeScreen(
                             when (settings.categoryLayout) {
                                 CategoryLayout.GRID -> LazyVerticalGrid(
                                     columns = GridCells.Fixed(2),
+                                    state = categoryGridState,
                                     contentPadding = PaddingValues(bottom = 96.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -623,6 +628,7 @@ fun HomeScreen(
                                 }
 
                                 CategoryLayout.LIST -> LazyColumn(
+                                    state = categoryListState,
                                     contentPadding = PaddingValues(bottom = 96.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.fillMaxSize(),
