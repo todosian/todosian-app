@@ -67,8 +67,8 @@ internal class TodoMoveTransaction(
             replaceIfOriginal(record, record.targetKey, record.targetOriginal, record.targetExpected, attemptedKeys)
             replaceIfOriginal(record, record.sourceKey, record.sourceOriginal, record.sourceExpected, attemptedKeys)
         } catch (failure: Exception) {
-            if (restoreKeys(record, attemptedKeys)) {
-                deleteJournalQuietly(journalId)
+            if (restoreRecognizedFiles(record, attemptedKeys)) {
+                deleteJournal(journalId)
                 throw MoveRolledBackException(failure)
             }
             throw MoveRecoveryException("A move could not be rolled back", failure)
@@ -82,7 +82,7 @@ internal class TodoMoveTransaction(
         if (!targetAfterMove.contentEquals(record.targetExpected)) {
             throw MoveRecoveryException("The moved todo changed before the move completed")
         }
-        deleteJournalQuietly(journalId)
+        deleteJournal(journalId)
     }
 
     fun recover(folderKey: String) {
@@ -105,15 +105,14 @@ internal class TodoMoveTransaction(
         val targetState = stateOf(target, record.targetOriginal, record.targetExpected)
 
         if (sourceState == FileState.EXPECTED && targetState == FileState.EXPECTED) {
-            deleteJournalQuietly(stored.id)
+            deleteJournal(stored.id)
             return
         }
 
-        val canRestore = sourceState != FileState.UNKNOWN && targetState != FileState.UNKNOWN
-        if (!canRestore || !restoreKeys(record, listOf(record.targetKey, record.sourceKey))) {
+        if (!restoreRecognizedFiles(record, listOf(record.targetKey, record.sourceKey))) {
             throw MoveRecoveryException("A pending move conflicts with the current files")
         }
-        deleteJournalQuietly(stored.id)
+        deleteJournal(stored.id)
     }
 
     private fun replaceIfOriginal(
@@ -133,25 +132,40 @@ internal class TodoMoveTransaction(
         }
     }
 
-    private fun restoreKeys(record: MoveRecord, keys: List<String>): Boolean {
-        var restoredAll = true
+    private fun restoreRecognizedFiles(record: MoveRecord, keys: List<String>): Boolean {
+        val states = mapOf(
+            record.sourceKey to readState(record.sourceKey, record.sourceOriginal, record.sourceExpected),
+            record.targetKey to readState(record.targetKey, record.targetOriginal, record.targetExpected),
+        )
+        var restoredAll = states.values.all { it != null && it != FileState.UNKNOWN }
+
         keys.asReversed().forEach { key ->
-            if (!restoreKey(record, key)) restoredAll = false
+            val state = states[key]
+            if (state == null || state == FileState.UNKNOWN) {
+                restoredAll = false
+                return@forEach
+            }
+            if (state == FileState.ORIGINAL) return@forEach
+
+            val original = originalFor(record, key)
+            if (original == null) {
+                restoredAll = false
+                return@forEach
+            }
+            try {
+                documents.write(key, original)
+                if (!documents.read(key).contentEquals(original)) restoredAll = false
+            } catch (_: Exception) {
+                restoredAll = false
+            }
         }
         return restoredAll
     }
 
-    private fun restoreKey(record: MoveRecord, key: String): Boolean {
-        return try {
-            val original = originalFor(record, key) ?: return false
-            if (!documents.read(key).contentEquals(original)) {
-                documents.write(key, original)
-                if (!documents.read(key).contentEquals(original)) return false
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
+    private fun readState(key: String, original: ByteArray, expected: ByteArray): FileState? = try {
+        stateOf(documents.read(key), original, expected)
+    } catch (_: Exception) {
+        null
     }
 
     private fun originalFor(record: MoveRecord, key: String): ByteArray? = when (key) {
@@ -195,8 +209,12 @@ internal class TodoMoveTransaction(
         return index
     }
 
-    private fun deleteJournalQuietly(id: String) {
-        runCatching { journal.delete(id) }
+    private fun deleteJournal(id: String) {
+        try {
+            journal.delete(id)
+        } catch (failure: Exception) {
+            throw MoveRecoveryException("The move journal could not be cleared", failure)
+        }
     }
 
     private enum class FileState {

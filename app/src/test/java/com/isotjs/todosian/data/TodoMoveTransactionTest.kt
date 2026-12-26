@@ -103,6 +103,72 @@ class TodoMoveTransactionTest {
     }
 
     @Test
+    fun journalDeleteFailureAfterVerifiedMoveRetainsRecord() {
+        val store = FakeStore(originalFiles())
+        val journal = FakeJournal()
+        val transaction = TodoMoveTransaction(store, journal)
+        journal.deleteHook = { throw IOException("Delete failed") }
+
+        val failure = transaction.move(record()).exceptionOrNull()
+
+        assertTrue(failure is MoveRecoveryException)
+        assertEquals("- [ ] a\n", store.text("source"))
+        assertEquals("- [ ] c\n- [ ] b\n", store.text("target"))
+        assertEquals(1, journal.records.size)
+
+        journal.deleteHook = null
+        transaction.recover("folder")
+        assertTrue(journal.records.isEmpty())
+    }
+
+    @Test
+    fun journalDeleteFailureAfterRollbackRetainsRecord() {
+        val store = FakeStore(originalFiles())
+        val journal = FakeJournal()
+        val transaction = TodoMoveTransaction(store, journal)
+        store.writeHook = { key, data ->
+            if (key == "target") {
+                store.writeHook = null
+                store.files[key] = data.copyOf(2)
+                throw IOException("Target write failed")
+            }
+        }
+        journal.deleteHook = { throw IOException("Delete failed") }
+
+        val failure = transaction.move(record()).exceptionOrNull()
+
+        assertTrue(failure is MoveRecoveryException)
+        assertEquals("- [ ] a\n- [ ] b\n", store.text("source"))
+        assertEquals("- [ ] c\n", store.text("target"))
+        assertEquals(1, journal.records.size)
+
+        journal.deleteHook = null
+        transaction.recover("folder")
+        assertTrue(journal.records.isEmpty())
+    }
+
+    @Test
+    fun rollbackLeavesUnknownContentUntouched() {
+        val store = FakeStore(originalFiles())
+        val journal = FakeJournal()
+        val transaction = TodoMoveTransaction(store, journal)
+        store.writeHook = { key, _ ->
+            if (key == "target") {
+                store.writeHook = null
+                store.files[key] = bytes("edited elsewhere")
+                throw IOException("Target write failed")
+            }
+        }
+
+        val failure = transaction.move(record()).exceptionOrNull()
+
+        assertTrue(failure is MoveRecoveryException)
+        assertEquals("- [ ] a\n- [ ] b\n", store.text("source"))
+        assertEquals("edited elsewhere", store.text("target"))
+        assertEquals(1, journal.records.size)
+    }
+
+    @Test
     fun move_doesNotOverwriteTargetChangedBeforeVerification() {
         val store = FakeStore(originalFiles())
         val journal = FakeJournal()
@@ -187,7 +253,7 @@ class TodoMoveTransactionTest {
     fun recoveryLeavesUnknownContentUntouched() {
         val record = record()
         val store = FakeStore(
-            mapOf("source" to record.sourceOriginal, "target" to bytes("edited elsewhere")),
+            mapOf("source" to record.sourceExpected.copyOf(4), "target" to bytes("edited elsewhere")),
         )
         val journal = FakeJournal().apply { save(record) }
         val transaction = TodoMoveTransaction(store, journal)
@@ -196,6 +262,7 @@ class TodoMoveTransactionTest {
             transaction.recover("folder")
             fail("Expected recovery conflict")
         } catch (expected: MoveRecoveryException) {
+            assertEquals("- [ ] a\n- [ ] b\n", store.text("source"))
             assertEquals("edited elsewhere", store.text("target"))
             assertEquals(1, journal.records.size)
         }
@@ -324,6 +391,7 @@ class TodoMoveTransactionTest {
 
     private class FakeJournal : MoveJournal {
         val records = linkedMapOf<String, MoveRecord>()
+        var deleteHook: (() -> Unit)? = null
         private var nextId = 0
 
         override fun list(): List<StoredMove> = records.map { StoredMove(it.key, it.value) }
@@ -335,6 +403,7 @@ class TodoMoveTransactionTest {
         }
 
         override fun delete(id: String) {
+            deleteHook?.invoke()
             records.remove(id)
         }
     }
