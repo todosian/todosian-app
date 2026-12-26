@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.isotjs.todosian.R
 import com.isotjs.todosian.data.FileRepository
+import com.isotjs.todosian.data.MoveRecoveryException
 import com.isotjs.todosian.data.model.Todo
 import com.isotjs.todosian.data.settings.AppSettingsRepository
 import com.isotjs.todosian.ui.components.awaitMinimumPullRefreshDuration
@@ -99,7 +100,12 @@ class CategoryViewModel(
 
                 val linesResult = fileRepository.readLines(categoryUri)
                 if (linesResult.isFailure) {
-                    _events.emit(Event.ShowMessage(R.string.error_read_failed))
+                    val messageResId = if (linesResult.exceptionOrNull() is MoveRecoveryException) {
+                        R.string.error_move_recovery_pending
+                    } else {
+                        R.string.error_read_failed
+                    }
+                    _events.emit(Event.ShowMessage(messageResId))
                     _uiState.value = _uiState.value.copy(isLoading = false, title = title)
                     return@launch
                 }
@@ -376,7 +382,12 @@ class CategoryViewModel(
             try {
                 val result = fileRepository.moveTodoLine(categoryUri, targetUri, currentTodo, previousLines, markers)
                 if (result.isFailure) {
-                    _events.emit(Event.ShowMessage(R.string.error_write_failed))
+                    val messageResId = if (result.exceptionOrNull() is MoveRecoveryException) {
+                        R.string.error_move_recovery_pending
+                    } else {
+                        R.string.error_write_failed
+                    }
+                    _events.emit(Event.ShowMessage(messageResId))
                 } else {
                     _events.emit(Event.ShowMessage(R.string.category_move_success))
                 }
