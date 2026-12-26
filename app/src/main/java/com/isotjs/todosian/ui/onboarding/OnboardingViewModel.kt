@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.isotjs.todosian.R
 import com.isotjs.todosian.data.FileRepository
+import com.isotjs.todosian.data.MoveRecoveryException
 import com.isotjs.todosian.data.settings.AppSettingsRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +49,14 @@ class OnboardingViewModel(
 
             val categories = fileRepository.getCategories()
             if (categories.isFailure) {
+                if (categories.exceptionOrNull() is MoveRecoveryException) {
+                    _uiState.value = OnboardingUiState(
+                        isValidatingFolder = false,
+                        inlineMessageResId = R.string.error_move_recovery_pending,
+                        inlineMessageIsError = true,
+                    )
+                    return@launch
+                }
                 fileRepository.clearFolderUri()
                 _uiState.value = OnboardingUiState(
                     isValidatingFolder = false,

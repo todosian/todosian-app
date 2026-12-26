@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.isotjs.todosian.ui.widget.WidgetRefresher
+import java.io.File
 import java.time.LocalDate
 
 private const val CONTENT_SCHEME = "content"
@@ -124,6 +125,8 @@ class SafFileRepository(
 
     private val widgetUpdateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val fileMutex = Mutex()
+    private val moveJournal = FileMoveJournal(File(appContext.filesDir, "pending-moves"))
+    private val todoMoveTransaction = TodoMoveTransaction(SafMoveDocumentStore(), moveJournal)
 
     @Volatile
     private var widgetUpdateJob: Job? = null
@@ -154,6 +157,11 @@ class SafFileRepository(
     override fun getFolderUri(): Uri? = preferencesManager.getFolderUri()
 
     private suspend fun includeSubfolders(): Boolean = appSettingsRepository.settings.first().includeSubfolders
+
+    private fun recoverPendingMoveLocked() {
+        val folderKey = getFolderUri()?.toString() ?: return
+        todoMoveTransaction.recover(folderKey)
+    }
 
     override fun isCategoryUri(uri: Uri): Boolean {
         val folderUri = getFolderUri() ?: return false
@@ -192,12 +200,15 @@ class SafFileRepository(
         return withContext(Dispatchers.IO) {
             val recursive = includeSubfolders()
             runCatching {
+                fileMutex.withLock { recoverPendingMoveLocked() }
                 val archivedUris = preferencesManager.getArchivedCategoryUris()
                 scanMarkdownTree(appContext, folderUri, recursive).files
-                    .asSequence()
                     .map { file ->
                         val displayName = file.relativePath
-                        val lines = readLinesInternal(file.ref)
+                        val lines = fileMutex.withLock {
+                            recoverPendingMoveLocked()
+                            readLinesInternal(file.ref)
+                        }
                         val todos = MarkdownParser.parse(lines, markers)
                         val doneCount = todos.count { it.isDone }
                         val today = LocalDate.now().toString()
@@ -226,7 +237,10 @@ class SafFileRepository(
         if (!isCategoryUri(uri)) return foreignUriError()
         return withContext(Dispatchers.IO) {
             runCatching {
-                fileMutex.withLock { readLinesInternal(uri) }
+                fileMutex.withLock {
+                    recoverPendingMoveLocked()
+                    readLinesInternal(uri)
+                }
             }
         }
     }
@@ -258,7 +272,10 @@ class SafFileRepository(
         if (!isCategoryUri(uri)) return foreignUriError()
         return withContext(Dispatchers.IO) {
             runCatching {
-                fileMutex.withLock { writeLinesInternal(uri, lines) }
+                fileMutex.withLock {
+                    recoverPendingMoveLocked()
+                    writeLinesInternal(uri, lines)
+                }
             }
         }
     }
@@ -272,6 +289,7 @@ class SafFileRepository(
         return withContext(Dispatchers.IO) {
             runCatching {
                 fileMutex.withLock {
+                    recoverPendingMoveLocked()
                     val currentLines = readLinesInternal(uri)
                     check(currentLines == expectedLines) { "File changed before update" }
                     writeLinesInternal(uri, updatedLines)
@@ -285,6 +303,7 @@ class SafFileRepository(
         return withContext(Dispatchers.IO) {
             runCatching {
                 fileMutex.withLock {
+                    recoverPendingMoveLocked()
                     val currentLines = readLinesInternal(uri)
                     val newLines = transform(currentLines) ?: return@withLock
                     writeLinesInternal(uri, newLines)
@@ -318,21 +337,24 @@ class SafFileRepository(
 
         return withContext(Dispatchers.IO) {
             runCatching {
-                val fileName = cleaned
-                    .removeSuffix(".md")
-                    .removeSuffix(".MD")
-                    .removeSuffix(".Md")
-                    .removeSuffix(".mD")
-                    .trim()
-                    .let { base -> if (base.endsWith(".md", ignoreCase = true)) base else "$base.md" }
+                fileMutex.withLock {
+                    recoverPendingMoveLocked()
+                    val fileName = cleaned
+                        .removeSuffix(".md")
+                        .removeSuffix(".MD")
+                        .removeSuffix(".Md")
+                        .removeSuffix(".mD")
+                        .trim()
+                        .let { base -> if (base.endsWith(".md", ignoreCase = true)) base else "$base.md" }
 
-                val renamed = DocumentsContract.renameDocument(appContext.contentResolver, categoryUri, fileName)
-                if (renamed == null) throw IllegalStateException("Unable to rename document")
-                if (renamed != categoryUri && isCategoryArchived(categoryUri)) {
-                    preferencesManager.setCategoryArchived(categoryUri, archived = false)
-                    preferencesManager.setCategoryArchived(renamed, archived = true)
+                    val renamed = DocumentsContract.renameDocument(appContext.contentResolver, categoryUri, fileName)
+                    if (renamed == null) throw IllegalStateException("Unable to rename document")
+                    if (renamed != categoryUri && isCategoryArchived(categoryUri)) {
+                        preferencesManager.setCategoryArchived(categoryUri, archived = false)
+                        preferencesManager.setCategoryArchived(renamed, archived = true)
+                    }
+                    scheduleWidgetUpdate()
                 }
-                scheduleWidgetUpdate()
             }
         }
     }
@@ -340,11 +362,14 @@ class SafFileRepository(
     override suspend fun deleteCategory(categoryUri: Uri): Result<Unit> {
         return withContext(Dispatchers.IO) {
             runCatching {
-                val file = DocumentFile.fromSingleUri(appContext, categoryUri)
-                    ?: throw IllegalStateException("Invalid file URI")
-                val ok = file.delete()
-                if (!ok) throw IllegalStateException("Unable to delete file")
-                scheduleWidgetUpdate()
+                fileMutex.withLock {
+                    recoverPendingMoveLocked()
+                    val file = DocumentFile.fromSingleUri(appContext, categoryUri)
+                        ?: throw IllegalStateException("Invalid file URI")
+                    val ok = file.delete()
+                    if (!ok) throw IllegalStateException("Unable to delete file")
+                    scheduleWidgetUpdate()
+                }
             }
         }
     }
@@ -367,8 +392,13 @@ class SafFileRepository(
         return withContext(Dispatchers.IO) {
             runCatching {
                 fileMutex.withLock {
-                    val sourceLines = readLinesInternal(sourceUri)
-                    val targetLines = readLinesInternal(targetUri)
+                    recoverPendingMoveLocked()
+                    val sourceOriginal = readDocumentBytesInternal(sourceUri)
+                    val targetOriginal = readDocumentBytesInternal(targetUri)
+                    val sourceText = sourceOriginal.toString(Charsets.UTF_8)
+                    val targetText = targetOriginal.toString(Charsets.UTF_8)
+                    val sourceLines = sourceText.reader().readLines()
+                    val targetLines = targetText.reader().readLines()
                     val currentTodo = MarkdownParser.resolveTodoForMutation(
                         lines = sourceLines,
                         selectedTodo = todo,
@@ -381,8 +411,19 @@ class SafFileRepository(
                         targetLines = targetLines,
                     ) ?: throw IllegalStateException("Invalid todo line")
 
-                    writeLinesInternal(targetUri, updated.second)
-                    writeLinesInternal(sourceUri, updated.first)
+                    val folderKey = getFolderUri()?.toString()
+                        ?: throw IllegalStateException("No folder selected")
+                    todoMoveTransaction.move(
+                        MoveRecord(
+                            folderKey = folderKey,
+                            sourceKey = sourceUri.toString(),
+                            targetKey = targetUri.toString(),
+                            sourceOriginal = sourceOriginal,
+                            sourceExpected = joinLinesLike(sourceText, updated.first).toByteArray(Charsets.UTF_8),
+                            targetOriginal = targetOriginal,
+                            targetExpected = joinLinesLike(targetText, updated.second).toByteArray(Charsets.UTF_8),
+                        ),
+                    ).getOrThrow()
                 }
             }
         }
@@ -399,6 +440,7 @@ class SafFileRepository(
         return withContext(Dispatchers.IO) {
             runCatching {
                 fileMutex.withLock {
+                    recoverPendingMoveLocked()
                     val sourceLines = readLinesInternal(sourceUri)
                     val targetLines = readLinesInternal(targetUri)
                     val currentTodo = MarkdownParser.resolveTodoForMutation(
@@ -552,20 +594,34 @@ class SafFileRepository(
         }.conflate()
     }
 
-    private fun readLinesInternal(uri: Uri): List<String> {
-        appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-            return reader.readLines()
+    private inner class SafMoveDocumentStore : MoveDocumentStore {
+        override fun read(key: String): ByteArray = readDocumentBytesInternal(Uri.parse(key))
+
+        override fun write(key: String, bytes: ByteArray) = writeDocumentBytesInternal(Uri.parse(key), bytes)
+    }
+
+    private fun readDocumentBytesInternal(uri: Uri): ByteArray {
+        appContext.contentResolver.openInputStream(uri)?.use { input ->
+            return input.readBytes()
         } ?: throw IllegalStateException("Unable to open input stream")
     }
 
+    private fun readDocumentTextInternal(uri: Uri): String =
+        readDocumentBytesInternal(uri).toString(Charsets.UTF_8)
+
+    private fun readLinesInternal(uri: Uri): List<String> =
+        readDocumentTextInternal(uri).reader().readLines()
+
     private fun writeLinesInternal(uri: Uri, lines: List<String>) {
         // Re-read the file so CRLF and the final newline survive the round trip through readLines().
-        val original = appContext.contentResolver.openInputStream(uri)?.use { input ->
-            input.bufferedReader().readText()
-        }.orEmpty()
+        val original = readDocumentTextInternal(uri)
+        writeDocumentBytesInternal(uri, joinLinesLike(original, lines).toByteArray(Charsets.UTF_8))
+    }
+
+    private fun writeDocumentBytesInternal(uri: Uri, bytes: ByteArray) {
         appContext.contentResolver.openOutputStream(uri, "w")?.use { out ->
             runCatching { (out as? java.io.FileOutputStream)?.channel?.truncate(0) }
-            out.bufferedWriter().use { writer -> writer.write(joinLinesLike(original, lines)) }
+            out.write(bytes)
         } ?: throw IllegalStateException("Unable to open output stream")
 
         try {

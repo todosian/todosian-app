@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.isotjs.todosian.R
 import com.isotjs.todosian.data.FileRepository
+import com.isotjs.todosian.data.MoveRecoveryException
 import com.isotjs.todosian.data.PreferencesManager
 import com.isotjs.todosian.data.model.Category
 import com.isotjs.todosian.data.settings.AppSettings
@@ -82,6 +83,11 @@ class HomeViewModel(
                 val markers = appSettingsRepository.settings.first().toTaskMarkers()
                 val result = fileRepository.getCategories(markers)
                 if (result.isFailure) {
+                    if (result.exceptionOrNull() is MoveRecoveryException) {
+                        _events.emit(Event.ShowMessage(R.string.error_move_recovery_pending))
+                        _uiState.value = _uiState.value.copy(isLoading = false)
+                        return@launch
+                    }
                     fileRepository.clearFolderUri()
                     _events.emit(Event.ShowMessage(R.string.error_folder_invalid))
                     _events.emit(Event.RequireOnboarding)
