@@ -17,6 +17,19 @@ class WidgetAppearanceTest {
     }
 
     @Test
+    fun `task wrapping is opt-in and independent for each widget`() {
+        val first = emptyPreferences().toMutablePreferences()
+        val second = emptyPreferences().toMutablePreferences()
+        WidgetAppearance(wrapTaskText = true).writeTo(first)
+
+        assertEquals(Int.MAX_VALUE, WidgetAppearance.from(first).taskMaxLines)
+        assertEquals(1, WidgetAppearance.from(second).taskMaxLines)
+
+        WidgetAppearance(wrapTaskText = false).writeTo(first)
+        assertEquals(1, WidgetAppearance.from(first).taskMaxLines)
+    }
+
+    @Test
     fun `missing keys default to system and full opacity`() {
         assertEquals(
             WidgetAppearance(WidgetBackgroundTheme.SYSTEM, 100),

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceTheme
@@ -13,6 +14,7 @@ import androidx.glance.unit.ColorProvider
 
 internal val KEY_WIDGET_BACKGROUND_THEME = stringPreferencesKey("widget_background_theme")
 internal val KEY_WIDGET_BACKGROUND_OPACITY = intPreferencesKey("widget_background_opacity")
+private val KEY_WRAP_TASK_TEXT = booleanPreferencesKey("wrap_task_text")
 
 /** Background color mode for a widget instance. */
 enum class WidgetBackgroundTheme {
@@ -22,20 +24,24 @@ enum class WidgetBackgroundTheme {
 }
 
 /**
- * Per-widget appearance: a background color mode and an opacity (0–100%). Stored in the widget's
- * Glance state alongside its content snapshot, so each instance can look different.
+ * Appearance preferences stored alongside each widget's content in its Glance state.
  */
 internal data class WidgetAppearance(
     val theme: WidgetBackgroundTheme = WidgetBackgroundTheme.SYSTEM,
     val opacityPercent: Int = 100,
+    val wrapTaskText: Boolean = false,
 ) {
     /** Opacity as an alpha value (1f = fully opaque). */
     val backgroundAlpha: Float
         get() = opacityPercent.coerceIn(0, 100) / 100f
 
+    val taskMaxLines: Int
+        get() = if (wrapTaskText) Int.MAX_VALUE else 1
+
     fun writeTo(prefs: MutablePreferences) {
         prefs[KEY_WIDGET_BACKGROUND_THEME] = theme.name
         prefs[KEY_WIDGET_BACKGROUND_OPACITY] = opacityPercent
+        prefs[KEY_WRAP_TASK_TEXT] = wrapTaskText
     }
 
     companion object {
@@ -44,6 +50,7 @@ internal data class WidgetAppearance(
                 ?.let { raw -> runCatching { WidgetBackgroundTheme.valueOf(raw) }.getOrNull() }
                 ?: WidgetBackgroundTheme.SYSTEM,
             opacityPercent = prefs[KEY_WIDGET_BACKGROUND_OPACITY] ?: 100,
+            wrapTaskText = prefs[KEY_WRAP_TASK_TEXT] ?: false,
         )
     }
 }

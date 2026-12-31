@@ -71,6 +71,7 @@ class TodosianWidget : GlanceAppWidget() {
                 WidgetContent(
                     hasFolder = snapshot?.hasFolder ?: false,
                     items = snapshot?.items.orEmpty(),
+                    taskMaxLines = appearance.taskMaxLines,
                     activeCount = snapshot?.activeCount ?: 0,
                     title = snapshot?.title,
                     selectedCategoryUri = snapshot?.selectedCategoryUri,
@@ -85,6 +86,7 @@ class TodosianWidget : GlanceAppWidget() {
     private fun WidgetContent(
         hasFolder: Boolean,
         items: List<WidgetTaskItem>,
+        taskMaxLines: Int,
         activeCount: Int,
         title: String?,
         selectedCategoryUri: String?,
@@ -231,7 +233,7 @@ class TodosianWidget : GlanceAppWidget() {
                         items = items,
                         itemId = { item -> (item.categoryUri + ":" + item.todo.lineIndex + ":" + item.todo.text + ":" + item.todo.isDone).hashCode().toLong() },
                     ) { item ->
-                        TaskRow(item)
+                        TaskRow(item, taskMaxLines)
                     }
                 }
             }
@@ -239,7 +241,7 @@ class TodosianWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun TaskRow(item: WidgetTaskItem) {
+    private fun TaskRow(item: WidgetTaskItem, taskMaxLines: Int) {
         val todo = item.todo
         val isDone = todo.isDone
 
@@ -276,7 +278,7 @@ class TodosianWidget : GlanceAppWidget() {
                         fontSize = 14.sp,
                         textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
                     ),
-                    maxLines = 1,
+                    maxLines = taskMaxLines,
                 )
 
                 val details = listOfNotNull(

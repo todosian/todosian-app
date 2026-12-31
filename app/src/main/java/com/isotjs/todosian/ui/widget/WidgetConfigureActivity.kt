@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -36,11 +37,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -70,6 +71,7 @@ class WidgetConfigureActivity : ComponentActivity() {
     // Hoisted appearance preferences; pre-filled from the widget state like "show completed".
     private val backgroundTheme = mutableStateOf(WidgetBackgroundTheme.SYSTEM)
     private val backgroundOpacity = mutableIntStateOf(100)
+    private val wrapTaskText = mutableStateOf(false)
 
     // Which list this widget is bound to; defaults to "All lists" until the user picks one.
     private val selected = mutableStateOf(WidgetSelection.ALL)
@@ -121,6 +123,7 @@ class WidgetConfigureActivity : ComponentActivity() {
             val appearance = state?.let { WidgetAppearance.from(it) } ?: WidgetAppearance()
             backgroundTheme.value = appearance.theme
             backgroundOpacity.intValue = appearance.opacityPercent
+            wrapTaskText.value = appearance.wrapTaskText
             selected.value = state?.let { WidgetSelection.from(it) } ?: WidgetSelection.ALL
         }
 
@@ -154,6 +157,11 @@ class WidgetConfigureActivity : ComponentActivity() {
                                 showCompleted = checked,
                                 appearance = currentAppearance(),
                             )
+                        },
+                        wrapTaskText = wrapTaskText.value,
+                        onWrapTaskTextChange = { checked ->
+                            wrapTaskText.value = checked
+                            persistAppearance(appWidgetId, currentAppearance())
                         },
                         backgroundTheme = backgroundTheme.value,
                         backgroundOpacity = backgroundOpacity.intValue,
@@ -241,12 +249,16 @@ class WidgetConfigureActivity : ComponentActivity() {
                 updateAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId) { prefs ->
                     prefs.toMutablePreferences().apply { appearance.writeTo(this) }
                 }
-                TodosianWidget().updateAll(context)
+                TodosianWidget().update(context, glanceId)
             }
         }
     }
 
-    private fun currentAppearance() = WidgetAppearance(backgroundTheme.value, backgroundOpacity.intValue)
+    private fun currentAppearance() = WidgetAppearance(
+        theme = backgroundTheme.value,
+        opacityPercent = backgroundOpacity.intValue,
+        wrapTaskText = wrapTaskText.value,
+    )
 }
 
 @Composable
@@ -254,6 +266,8 @@ private fun WidgetConfigureScreen(
     fileRepository: FileRepository?,
     showCompleted: Boolean,
     onShowCompletedChange: (Boolean) -> Unit,
+    wrapTaskText: Boolean,
+    onWrapTaskTextChange: (Boolean) -> Unit,
     backgroundTheme: WidgetBackgroundTheme,
     backgroundOpacity: Int,
     onBackgroundThemeChange: (WidgetBackgroundTheme) -> Unit,
@@ -314,6 +328,21 @@ private fun WidgetConfigureScreen(
                                 containerColor = Color.Transparent,
                             ),
                         )
+                    }
+                    item(key = WRAP_TASK_TEXT_KEY) {
+                        ListItem(
+                            modifier = Modifier.toggleable(
+                                value = wrapTaskText,
+                                role = Role.Switch,
+                                onValueChange = onWrapTaskTextChange,
+                            ),
+                            trailingContent = {
+                                Switch(checked = wrapTaskText, onCheckedChange = null)
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        ) {
+                            Text(text = stringResource(R.string.widget_configure_wrap_task_text))
+                        }
                     }
                     item(key = APPEARANCE_KEY) {
                         WidgetAppearanceSection(
@@ -397,4 +426,5 @@ private fun WidgetConfigureScreen(
 
 private const val ALL_LISTS_KEY = "all_lists"
 private const val SHOW_COMPLETED_KEY = "show_completed"
+private const val WRAP_TASK_TEXT_KEY = "wrap_task_text"
 private const val APPEARANCE_KEY = "appearance"
